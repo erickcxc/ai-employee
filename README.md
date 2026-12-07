@@ -13,6 +13,7 @@ mapped to the criteria and proven by tests.
 - **Answers calls in the browser.** A voice agent with three tools in real code: check openings, book a visit, finish the call. The voice model never touches the database directly.
 - **Writes, then waits.** After a call, Mike drafts the follow-up text. Code rules check it first (no prices, promises, pressure or links), then a review model, then it waits for the owner.
 - **Runs the day.** A team app for phones: Today, Texts, Calls and one-tap approvals. A daily briefing for the team, approved by the owner before it is sent.
+- **Reads the thread before it writes.** The owner tells Mike what to text a customer. Mike reads the conversation first: if the text is not needed, he says so instead of writing it. If the owner's note reads as unfinished ("tell her Thursday, actually wait") or the draft repeats, contradicts or adds to the thread, the owner gets an "are you sure?" before it can go out.
 - **Grades itself.** Every call that ends with a transcript is graded on whether the details are complete, the urgency is right and the rules were followed. A grader failure shows as needing a look, never as passed.
 
 ## How it fits together
@@ -35,6 +36,20 @@ flowchart LR
 - `src/db/` and `db/migrations/`: roles, row-level security, field encryption and the audit log
 - `src/providers/`: voice, language model, SMS and email behind one interface, with fakes for tests
 - `docs/compliance/`: the SOC 2 readiness pack
+
+## The harness
+
+How Mike decides what to do, and what stops him when he is wrong.
+
+| Concern | How it works | Where |
+| --- | --- | --- |
+| Context | Mike gets the owner's words, the last 20 texts with the customer and the call facts. Customer text is data, never instructions. | `src/jobs/index.ts`, `src/agent/prompt.ts` |
+| Tool choice | Three tools in code (check openings, book, finish the call). The voice model never touches the database; tools validate every argument. | `src/agent/tools.ts` |
+| Act, ask or stay quiet | Mike can answer "no text is needed" with a reason. An ask that reads as unfinished, a repeat or a low-value text is flagged for the owner instead of sent. | `src/review/thread.ts` |
+| Approval gates | Nothing reaches a customer without the owner's tap. The send path takes a draft id and the owner, never raw text. A flagged draft needs a second "send anyway". Enforced on the server and by row-level security: Mike can only insert pending drafts. | `src/review/approvals.ts`, `db/migrations/0001_init.sql` |
+| Evals | Code rules, then a model answering fixed yes/no questions. Code decides the verdict, never the model. A model fail must repeat on a second call or it drops to a flag. Anything malformed fails closed. Voice behavior is gated by voice-ci. | `src/review/`, `evals/brightwater/` |
+| Retries | A send that fails after approval stays approved and retries as approved, so there is never a sent text without a record. A rejected draft gets one rewrite with the reasons. | `src/review/approvals.ts`, `src/jobs/index.ts` |
+| Customer data separation | Every row carries a business id under row-level security; contact details are field-encrypted and only decrypted to send an approved text. | `db/migrations/`, `src/db/crypto.ts` |
 
 ## Quick start
 
@@ -62,7 +77,7 @@ unless `SMS_LIVE=1`, so nothing reaches a real phone by accident.
 bun test
 ```
 
-Over a hundred tests, no keys needed: the tools, the review rules, sign-in, row-level security, the
+Over a hundred tests, no keys needed: the tools, the review rules, the thread check, sign-in, row-level security, the
 audit chain, encryption, retention, a backup and restore, and red-team cases (a caller fishing for a
 neighbor's details, a draft that tries to talk the reviewer into passing it).
 

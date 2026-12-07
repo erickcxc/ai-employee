@@ -1,21 +1,21 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { deleteCustomerAction } from "@/app/actions";
-import { DraftCard, ErrorNote } from "@/components/ui";
+import { askMikeAction, deleteCustomerAction } from "@/app/actions";
+import { DraftCard, ErrorNote, MikeNote } from "@/components/ui";
 import { context } from "@/server/context";
 import { requireActor } from "@/server/session";
 import { textThread } from "@/team/queries";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default async function Thread({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
+export default async function Thread({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; note?: string }> }) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
   const actor = await requireActor();
   const { deps } = await context();
   const t = await textThread(deps.db, actor, id);
   if (!t.customer) notFound();
-  const { error } = await searchParams;
+  const { error, note } = await searchParams;
   return (
     <main>
       <Link href="/texts" className="text-[14px] text-[var(--teal)]">‹ Texts</Link>
@@ -27,7 +27,15 @@ export default async function Thread({ params, searchParams }: { params: Promise
       </ul>
       <div className="mt-4 grid gap-3">
         <ErrorNote error={error} />
+        <MikeNote note={note} />
         {t.draft && <DraftCard draft={{ ...t.draft, customer: null }} canApprove={actor.role === "owner"} back={`/texts/${id}`} />}
+        {actor.role === "owner" && !t.draft && (
+          <form action={askMikeAction} className="grid gap-2">
+            <input type="hidden" name="customerId" value={id} />
+            <textarea name="ask" rows={2} maxLength={500} placeholder="Tell Mike what to text them" aria-label="What to text" className="w-full resize-none rounded-lg bg-black/30 p-2 text-[15px] outline-none focus:ring-1 focus:ring-[var(--teal)]" />
+            <button className="rounded-lg border border-[var(--teal)]/50 py-2 text-[14px] font-semibold text-[var(--teal)]">Ask Mike to draft it</button>
+          </form>
+        )}
       </div>
       {actor.role === "owner" && (
         <details className="mt-10 rounded-xl border border-white/10 p-3 text-[14px]">

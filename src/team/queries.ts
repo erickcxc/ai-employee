@@ -3,17 +3,22 @@
 // encrypted and are only decrypted to send an approved text.
 import type { Actor, Db } from "@/db";
 import { slotLabel } from "@/agent/tools";
+import type { DraftReview } from "@/review/approvals";
 
 type Status = "lead" | "scheduled" | "done" | "paid";
-export type Waiting = { id: string; customerId: string | null; customer: string | null; body: string; kind: string; status: "pending" | "approved" };
+export type Waiting = { id: string; customerId: string | null; customer: string | null; body: string; kind: string; status: "pending" | "approved"; ask: string | null; flags: string[] };
+type Row = Omit<Waiting, "flags"> & { review: DraftReview | null };
+
+/** What the thread check flagged on a draft: the owner sees it and is asked "are you sure?". */
+const withFlags = ({ review, ...d }: Row): Waiting => ({ ...d, flags: review?.thread?.verdict === "flag" ? review.thread.findings.map((f) => f.reason) : [] });
 
 export async function today(db: Db, actor: Actor, now: Date) {
   return db.as(actor, async (tx) => {
     const [biz] = await tx.query<{ timezone: string }>(`select timezone from businesses`);
-    const waiting = await tx.query<Waiting>(
-      `select d.id, d.customer_id as "customerId", c.name as customer, d.body, d.kind, d.status
+    const waiting = (await tx.query<Row>(
+      `select d.id, d.customer_id as "customerId", c.name as customer, d.body, d.kind, d.status, d.owner_ask as ask, d.review
        from drafts d left join customers c on c.id = d.customer_id where d.status in ('pending', 'approved') order by d.created_at`,
-    );
+    )).map(withFlags);
     const counts = await tx.query<{ status: Status; n: string }>(`select status, count(*) n from jobs where status <> 'lost' group by status`);
     const pipeline = { lead: 0, scheduled: 0, done: 0, paid: 0 };
     for (const r of counts) pipeline[r.status] = Number(r.n);
@@ -54,11 +59,11 @@ export async function textThread(db: Db, actor: Actor, customerId: string) {
       `select direction, body, at from messages where customer_id = $1 order by at`,
       [customerId],
     );
-    const [draft] = await tx.query<{ id: string; body: string; status: "pending" | "approved" }>(
-      `select id, body, status from drafts where customer_id = $1 and status in ('pending', 'approved') order by created_at desc limit 1`,
+    const [draft] = await tx.query<Row>(
+      `select id, customer_id as "customerId", null as customer, body, kind, status, owner_ask as ask, review from drafts where customer_id = $1 and status in ('pending', 'approved') order by created_at desc limit 1`,
       [customerId],
     );
-    return { customer: customer?.name ?? null, messages, draft: draft ?? null };
+    return { customer: customer?.name ?? null, messages, draft: draft ? withFlags(draft) : null };
   });
 }
 

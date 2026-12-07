@@ -16,7 +16,8 @@ export function Tag({ children, tone = "teal" }: { children: ReactNode; tone?: "
 }
 
 /** A draft waiting for the owner. The owner can edit, send or reject; a team member sees who it waits on. */
-export function DraftCard({ draft, canApprove, back }: { draft: { id: string; body: string; customer: string | null; kind?: string; status?: "pending" | "approved" }; canApprove: boolean; back: string }) {
+export function DraftCard({ draft, canApprove, back }: { draft: { id: string; body: string; customer: string | null; kind?: string; status?: "pending" | "approved"; ask?: string | null; flags?: string[] }; canApprove: boolean; back: string }) {
+  const flags = draft.flags ?? [];
   const briefing = draft.kind === "briefing";
   // Approved but not sent: the send failed. The owner can retry it as approved, without edits.
   const failed = draft.status === "approved";
@@ -26,6 +27,7 @@ export function DraftCard({ draft, canApprove, back }: { draft: { id: string; bo
       <input type="hidden" name="id" value={draft.id} />
       <input type="hidden" name="original" value={draft.body} />
       <input type="hidden" name="back" value={back} />
+      {draft.ask && <p className="mt-2 text-[13px] text-[var(--muted)]">You asked: “{draft.ask}”</p>}
       {canApprove && failed ? (
         <>
           <p className="mt-2 text-[15px] leading-[1.45]">{draft.body}</p>
@@ -35,6 +37,13 @@ export function DraftCard({ draft, canApprove, back }: { draft: { id: string; bo
       ) : canApprove ? (
         <>
           <textarea name="body" defaultValue={draft.body} rows={briefing ? 7 : 3} maxLength={briefing ? 2000 : 320} aria-label="Message" className="mt-2 w-full resize-none rounded-lg bg-black/30 p-2 text-[15px] leading-[1.45] outline-none focus:ring-1 focus:ring-[var(--teal)]" />
+          {flags.length > 0 && (
+            <div className="mt-2 rounded-lg bg-amber-200/10 p-2 text-[14px] text-amber-100">
+              <p className="font-semibold">Are you sure? Mike read the thread and noticed:</p>
+              <ul className="mt-1 list-disc pl-5">{flags.map((f) => <li key={f}>{f}</li>)}</ul>
+              <label className="mt-2 flex items-center gap-2"><input type="checkbox" name="confirm" value="yes" /> Send anyway</label>
+            </div>
+          )}
           <div className="mt-2 flex gap-2">
             <button name="action" value="approve" className="flex-1 rounded-lg bg-[var(--teal)] py-2 text-[14px] font-semibold text-black">Send</button>
             <button name="action" value="reject" className="rounded-lg border border-white/15 px-4 py-2 text-[14px] text-[var(--muted)]">Reject</button>
@@ -48,6 +57,11 @@ export function DraftCard({ draft, canApprove, back }: { draft: { id: string; bo
       )}
     </form>
   );
+}
+
+/** Mike's answer when he thinks no text is needed. */
+export function MikeNote({ note }: { note?: string }) {
+  return note ? <p role="status" className="rounded-lg bg-white/[0.06] px-3 py-2 text-[14px]">No text drafted. Mike: {note}</p> : null;
 }
 
 export function ErrorNote({ error }: { error?: string }) {
