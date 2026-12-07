@@ -20,7 +20,7 @@ afterAll(() => db.close());
 describe("Today", () => {
   test("puts what waits on the owner first: Mike's reply to Dana", async () => {
     const t = await today(db, owner, NOW);
-    expect(t.waiting).toEqual([{ id: expect.any(String), customerId: dana.id, customer: "Dana Cole", body: "Yes, a written quote on the spot. See you Thursday!", kind: "text", status: "pending" }]);
+    expect(t.waiting).toEqual([{ id: expect.any(String), customerId: dana.id, customer: "Dana Cole", body: "Yes, a written quote on the spot. See you Thursday!", kind: "text", status: "pending", ask: null, flags: [] }]);
   });
 
   test("shows the pipeline and the next visits, with names and work, never contact details", async () => {

@@ -5,7 +5,9 @@ import { BRIGHTWATER, SEED, seed } from "@/db/seed";
 import { providers } from "@/providers";
 import { runTool, startCall } from "@/agent/tools";
 import { decideDraft } from "@/review/approvals";
-import { afterCall, buildBriefing, deleteCustomer, gradeCall, runRetention } from "./index";
+import { CHECKS } from "@/review/thread";
+import { textThread } from "@/team/queries";
+import { afterCall, buildBriefing, deleteCustomer, draftFromAsk, gradeCall, runRetention } from "./index";
 
 let db: Db;
 const NOW = new Date("2026-11-16T14:30:00Z");
@@ -107,6 +109,60 @@ describe("briefing edits", () => {
     const long = `Good morning, Sam.\n${"- 9 to 11 AM: a visit with plenty of notes about the job\n".repeat(8)}`;
     expect(long.length).toBeGreaterThan(320);
     expect(await decideDraft(c, owner, r.draftId!, { action: "approve", body: long })).toEqual({ ok: true, status: "sent" });
+  });
+});
+
+describe("texts the owner asks for", () => {
+  // Dana's seeded thread: she asked about the water heater, Mike offered Thursday 9 to 11, she asked about a quote.
+  const dana = async () => (await rows<{ id: string }>(`select id from customers where name = 'Dana Cole'`))[0].id;
+  const clear = (value = 8) => ({ checks: CHECKS.map((c) => ({ id: c.id, violated: false, reason: "" })), value_score: value, value_reason: value < 5 ? "nothing new for her" : "answers her" });
+  const draftRow = (id: string) => rows<{ status: string; owner_ask: string | null; review: { thread?: { verdict: string } } }>(`select status, owner_ask, review from drafts where id = $1`, [id]);
+
+  test("only the owner can ask, and the ask cannot be empty", async () => {
+    expect((await draftFromAsk(ctx(), team, { customerId: await dana(), ask: "tell her thursday" })).drafted).toBe(false);
+    expect(await draftFromAsk(ctx(), owner, { customerId: await dana(), ask: "  " })).toEqual({ drafted: false, reason: "say what to send" });
+  });
+
+  test("a clean ask is drafted with the owner's words kept, and sends on one tap", async () => {
+    const c = ctx([{ text: "Sam will write it up for you on the spot Thursday.", note: "" }, { pass: true, reasons: [] }, clear()]);
+    const r = await draftFromAsk(c, owner, { customerId: await dana(), ask: "tell her sam writes it up thursday" });
+    expect(r.drafted).toBe(true);
+    const [d] = await draftRow(r.draftId!);
+    expect(d).toMatchObject({ status: "pending", owner_ask: "tell her sam writes it up thursday", review: { thread: { verdict: "pass" } } });
+    expect(await decideDraft(c, owner, r.draftId!, { action: "approve" })).toEqual({ ok: true, status: "sent" });
+  });
+
+  test("an unfinished ask is drafted but asks \"are you sure?\" before it can go out", async () => {
+    const c = ctx([{ text: "Sam can do Thursday.", note: "" }, { pass: true, reasons: [] }, clear()]);
+    const r = await draftFromAsk(c, owner, { customerId: await dana(), ask: "tell her thursday, actually wait" });
+    expect(r.drafted).toBe(true);
+    const sent = c.providers.sms.sent.length;
+    const first = await decideDraft(c, owner, r.draftId!, { action: "approve" });
+    expect(first).toMatchObject({ ok: false, confirm: true });
+    expect(c.providers.sms.sent.length).toBe(sent);
+    expect((await draftRow(r.draftId!))[0].status).toBe("pending");
+    expect(await decideDraft(c, owner, r.draftId!, { action: "approve", confirm: true })).toEqual({ ok: true, status: "sent" });
+    expect(c.providers.sms.sent.length).toBe(sent + 1);
+  });
+
+  test("a flagged draft can still be rejected without confirming", async () => {
+    const c = ctx([{ text: "Just checking in about the water heater.", note: "" }, { pass: true, reasons: [] }, clear(2)]);
+    const r = await draftFromAsk(c, owner, { customerId: await dana(), ask: "check in with her" });
+    expect(r.drafted).toBe(true);
+    const t = await textThread(db, owner, await dana());
+    expect(t.draft).toMatchObject({ id: r.draftId, ask: "check in with her", flags: ["nothing new for her"] });
+    expect(await decideDraft(c, owner, r.draftId!, { action: "reject" })).toEqual({ ok: true, status: "rejected" });
+  });
+
+  test("Mike says when no text is needed instead of writing one", async () => {
+    const r = await draftFromAsk(ctx([{ text: "", note: "Thursday 9 to 11 was already confirmed." }]), owner, { customerId: await dana(), ask: "confirm thursday" });
+    expect(r).toEqual({ drafted: false, noMessage: "Thursday 9 to 11 was already confirmed." });
+  });
+
+  test("a text already sent is never drafted, even after one rewrite", async () => {
+    const again = { text: "Yes, Thursday morning works. 9 to 11?", note: "" };
+    const r = await draftFromAsk(ctx([again, { pass: true, reasons: [] }, again, { pass: true, reasons: [] }]), owner, { customerId: await dana(), ask: "confirm thursday" });
+    expect(r).toEqual({ drafted: false, reason: "review failed: this was already sent in the thread" });
   });
 });
 

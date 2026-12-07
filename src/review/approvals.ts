@@ -1,5 +1,7 @@
 // Nothing goes out without a person's tap. Mike's drafts are reviewed, then wait as pending. The owner
-// approves (optionally editing), rejects, or leaves them. Approving a text sends it to the customer and
+// approves (optionally editing), rejects, or leaves them. A draft the owner asked for is also read
+// against the customer's thread (./thread.ts): one that fails is never drafted, and one that is
+// flagged cannot be sent until the owner answers "are you sure?". Approving a text sends it to the customer and
 // logs the message; approving the morning briefing emails it to the team. Every step lands in the audit
 // log under the actor who took it.
 import type { Actor, Db } from "@/db";
@@ -7,24 +9,31 @@ import { decryptField } from "@/db/crypto";
 import type { Providers } from "@/providers";
 import { checkRules } from "./rules";
 import { reviewText, type Review } from "./review";
+import { reviewInThread, type ThreadReview, type Turn } from "./thread";
 
 export type ApprovalCtx = { db: Db; key: Buffer; businessId: string; providers: Providers };
-type Decision = { action: "approve" | "reject"; body?: string };
-type DecideResult = { ok: true; status: "sent" | "rejected" } | { ok: false; reasons: string[] };
+type Decision = { action: "approve" | "reject"; body?: string; confirm?: boolean };
+type DecideResult = { ok: true; status: "sent" | "rejected" } | { ok: false; reasons: string[]; confirm?: true };
+export type DraftReview = Review & { thread?: ThreadReview };
 type Outbox = { kind: "text"; to: string; customerId: string; body: string } | { kind: "briefing"; to: string[]; body: string };
 
 export async function createDraft(
   ctx: ApprovalCtx,
-  d: { customerId: string; body: string; createdBy?: string },
-): Promise<{ drafted: boolean; id?: string; reasons?: string[]; review: Review }> {
+  d: { customerId: string; body: string; createdBy?: string; ask?: string; thread?: Turn[] },
+): Promise<{ drafted: boolean; id?: string; reasons?: string[]; review: DraftReview }> {
   const body = d.body.trim();
-  const review = await reviewText(body, ctx.providers.llm);
+  let review: DraftReview = await reviewText(body, ctx.providers.llm);
   if (!review.pass) return { drafted: false, reasons: review.reasons, review };
+  if (d.ask !== undefined) {
+    const thread = await reviewInThread({ draft: body, ask: d.ask, thread: d.thread ?? [] }, ctx.providers.llm);
+    review = { ...review, thread };
+    if (thread.verdict === "fail") return { drafted: false, reasons: thread.findings.filter((f) => f.result === "fail").map((f) => f.reason), review };
+  }
   const by = d.createdBy ?? "mike";
   const [row] = await ctx.db.as({ role: "agent", id: by, businessId: ctx.businessId }, (tx) =>
     tx.query<{ id: string }>(
-      `insert into drafts (business_id, customer_id, kind, body, status, created_by, review) values ($1, $2, 'text', $3, 'pending', $4, $5) returning id`,
-      [ctx.businessId, d.customerId, body, `agent:${by}`, review],
+      `insert into drafts (business_id, customer_id, kind, body, status, created_by, review, owner_ask) values ($1, $2, 'text', $3, 'pending', $4, $5, $6) returning id`,
+      [ctx.businessId, d.customerId, body, `agent:${by}`, review, d.ask ?? null],
     ),
   );
   return { drafted: true, id: row.id, review };
@@ -34,14 +43,20 @@ export async function decideDraft(ctx: ApprovalCtx, actor: Actor, id: string, de
   if (actor.role !== "owner") return { ok: false, reasons: ["only the owner can approve"] };
 
   const step1 = await ctx.db.as(actor, async (tx) => {
-    const [d] = await tx.query<{ status: string; kind: string; body: string; phone_enc: string | null; customer_id: string }>(
-      `select d.status, d.kind, d.body, c.phone_enc, d.customer_id from drafts d left join customers c on c.id = d.customer_id where d.id = $1 for update of d`,
+    const [d] = await tx.query<{ status: string; kind: string; body: string; phone_enc: string | null; customer_id: string; review: DraftReview | null }>(
+      `select d.status, d.kind, d.body, c.phone_enc, d.customer_id, d.review from drafts d left join customers c on c.id = d.customer_id where d.id = $1 for update of d`,
       [id],
     );
     if (!d) return { ok: false as const, reasons: ["draft not found"] };
     // "approved" means the owner said yes but the send failed: approving again retries it as it was.
     const retry = d.status === "approved" && decision.action === "approve" && decision.body === undefined;
     if (d.status !== "pending" && !retry) return { ok: false as const, reasons: ["already decided"] };
+
+    // A flagged draft asks "are you sure?" first. The server holds the line, not the button.
+    const flags = d.review?.thread?.verdict === "flag" ? d.review.thread.findings.map((f) => f.reason) : [];
+    if (decision.action === "approve" && flags.length && !decision.confirm && !retry) {
+      return { ok: false as const, reasons: flags, confirm: true as const };
+    }
 
     if (decision.action === "reject") {
       await tx.query(`update drafts set status = 'rejected', decided_by = $2, decided_at = now() where id = $1`, [id, actor.id]);

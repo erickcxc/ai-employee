@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { COOKIE, requestLogin, SESSION_MS, signOut, verifyLogin } from "@/auth";
 import { decideDraft } from "@/review/approvals";
-import { deleteCustomer } from "@/jobs";
+import { deleteCustomer, draftFromAsk } from "@/jobs";
 import { context } from "@/server/context";
 import { requireActor } from "@/server/session";
 import { safeBack } from "@/server/back";
@@ -53,10 +53,25 @@ export async function decideAction(form: FormData) {
   const original = String(form.get("original") ?? "");
   const body = typeof edited === "string" && edited.trim() && edited.trim() !== original.trim() ? edited : undefined;
   const back = safeBack(form.get("back"));
-  const r = await decideDraft(ctx.approvals, actor, id, { action, body });
+  const confirm = form.get("confirm") === "yes";
+  const r = await decideDraft(ctx.approvals, actor, id, { action, body, confirm });
   revalidatePath("/today");
   revalidatePath("/texts");
-  redirect(r.ok ? back : `${back}?error=${encodeURIComponent(r.reasons.join(", "))}`);
+  if (r.ok) redirect(back);
+  const why = r.reasons.join(", ");
+  redirect(`${back}?error=${encodeURIComponent(r.confirm ? `are you sure? Mike noted: ${why}. Tick "send anyway" to send it.` : why)}`);
+}
+
+/** The owner tells Mike what to text a customer; Mike drafts it against the thread, or says it is not needed. */
+export async function askMikeAction(form: FormData) {
+  const actor = await requireActor();
+  const ctx = await context();
+  const id = String(form.get("customerId") ?? "");
+  const r = await draftFromAsk({ ...ctx.approvals, now: ctx.deps.now }, actor, { customerId: id, ask: String(form.get("ask") ?? "") });
+  revalidatePath("/today");
+  revalidatePath(`/texts/${id}`);
+  if (r.drafted) redirect(`/texts/${id}`);
+  redirect(`/texts/${id}?${r.noMessage ? `note=${encodeURIComponent(r.noMessage)}` : `error=${encodeURIComponent(r.reason ?? "not drafted")}`}`);
 }
 
 export async function deleteCustomerAction(form: FormData) {
