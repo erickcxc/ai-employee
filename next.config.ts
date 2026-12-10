@@ -12,8 +12,10 @@ const headers = [
 
 const config: NextConfig = {
   poweredByHeader: false,
-  // The in-process Postgres loads its WASM at runtime; bundling it breaks that.
-  serverExternalPackages: ["@electric-sql/pglite"],
+  // No generated AGENTS.md: the repo's docs are written by hand.
+  agentRules: false,
+  // The in-process Postgres loads its WASM and the pgvector bundle at runtime; bundling either breaks that.
+  serverExternalPackages: ["@electric-sql/pglite", "@electric-sql/pglite-pgvector"],
   async headers() {
     return [{ source: "/:path*", headers }];
   },

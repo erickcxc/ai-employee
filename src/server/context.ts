@@ -23,12 +23,12 @@ async function build(): Promise<AppContext> {
   const { local } = runMode(env);
   const key = fieldKey(env);
   const db = await openDb({ url: env.DATABASE_URL || undefined, dataDir: ".data/pg" });
+  const p = providers(env);
   if (!env.DATABASE_URL) {
     await db.migrate();
     const seeded = await db.admin.query(`select id from businesses where id = $1`, [BRIGHTWATER]);
-    if (!seeded.length) await seed(db, { key });
+    if (!seeded.length) await seed(db, { key, embedder: p.embedder });
   }
-  const p = providers(env);
   const businessId = env.BUSINESS_ID || BRIGHTWATER;
   const now = () => new Date();
   const job = { db, key, businessId, providers: p, now };
@@ -36,7 +36,7 @@ async function build(): Promise<AppContext> {
   const later = (name: string, task: () => Promise<unknown>) =>
     after(() => task().catch((e) => console.error(`${name} failed:`, e instanceof Error ? e.message : "unknown")));
   return {
-    deps: { db, key, businessId, now },
+    deps: { db, key, businessId, now, embedder: p.embedder },
     providers: p,
     env,
     limitCalls: rateLimiter(4, 60 * 60_000),

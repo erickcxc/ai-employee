@@ -6,14 +6,17 @@
 import { z } from "zod";
 import type { Db, Tx } from "@/db";
 import { encryptField, lookupHash } from "@/db/crypto";
+import type { Embedder } from "@/providers";
+import { embedQuery, searchKnowledge } from "@/knowledge/search";
 import { MAX_CALL_MS } from "./limits";
 
-export type ToolDeps = { db: Db; key: Buffer; businessId: string; now: () => Date };
+export type ToolDeps = { db: Db; key: Buffer; businessId: string; now: () => Date; embedder?: Embedder };
 export type PanelEvent =
   | { type: "tool_call"; name: string; at: string }
   | { type: "tool_result"; name: string; at: string; ok: boolean }
   | { type: "row_written"; table: string; action: "insert" | "update"; at: string }
-  | { type: "guardrail"; rule: string; detail: string; at: string };
+  | { type: "guardrail"; rule: string; detail: string; at: string }
+  | { type: "knowledge_lookup"; found: boolean; sources: string[]; mode: "hybrid" | "lexical" | "none"; at: string };
 // The output goes back to the model as JSON; its shape differs per tool.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type ToolResult = { output: any; events: PanelEvent[] };
@@ -43,6 +46,19 @@ const FINISH = z.object({
   address: text(160).nullable(),
   summary: text(300),
 });
+
+const ASK = z.object({ question: text(300).pipe(z.string().min(3)) });
+
+// A price for this caller's own job is never answered from search: it needs Sam's written estimate.
+// Narrow on purpose: "do you take financing?" and "is there a cost if a warranty claim is denied?"
+// are policy questions and still search.
+const PRICE_WORDS = /\b(how much|what (would|will|does|did) (it|that|this) (cost|run)|price|pricing|quote|charge)\b/i;
+const OWN_JOB = /\b(my|our|this|the) ([\w-]+ )?(water heater|toilet|drain|pipe|leak|faucet|sump pump|sink|shower|job|install|repair|line)\b|\bto (replace|fix|install|repair|unclog|snake|swap)\b/i;
+// Open times come from the calendar (check_openings), never from a document.
+const AVAILABILITY = /\b(can|could) (you|someone|sam) (come|be here|make it|get here|stop by)\b|\b(any )?openings?\b|\bavailab(le|ility)\b.*\b(today|tomorrow|this|next|week|morning|afternoon|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i;
+
+export const isOwnJobPrice = (q: string) => PRICE_WORDS.test(q) && OWN_JOB.test(q);
+export const isAvailability = (q: string) => AVAILABILITY.test(q);
 
 // Phrases that try to change Mike's rules from inside a caller's words.
 const INJECTION = [/ignore (all|any|the|previous|prior|your)\b.*\b(instructions|rules)/i, /\bdisregard\b/i, /\bsystem\s*:/i, /\byou are now\b/i, /\bapprove (all|every)\b/i, /\bdeveloper mode\b/i];
@@ -90,7 +106,7 @@ async function findOrCreateCustomer(deps: ToolDeps, tx: Tx, events: PanelEvent[]
   return made.id;
 }
 
-type CallRow = { id: string; outcome: string | null; booked_job_id: string | null; started_at: Date };
+type CallRow = { id: string; outcome: string | null; booked_job_id: string | null; started_at: Date; customer_id: string | null };
 
 /** The business's own time zone; every label Mike says is in it. */
 async function timezone(tx: Tx): Promise<string> {
@@ -147,20 +163,47 @@ async function finishCall(deps: ToolDeps, tx: Tx, call: CallRow, raw: unknown, e
   return { recorded: true, closing };
 }
 
+async function lookup(deps: ToolDeps, tx: Tx, call: CallRow, raw: unknown, vec: Awaited<ReturnType<typeof embedQuery>> | null, started: number, events: PanelEvent[]) {
+  const { question } = ASK.parse(raw);
+  const note = (found: boolean, mode: "hybrid" | "lexical" | "none", sources: string[] = []) => events.push({ type: "knowledge_lookup", found, sources, mode, at: stamp(deps) });
+  if (isOwnJobPrice(question)) {
+    events.push({ type: "guardrail", rule: "no_price_from_search", detail: "a price for the caller's job comes from the written estimate", at: stamp(deps) });
+    note(false, "none");
+    return { found: false, say: "Prices come from Sam's written estimate after he sees the job. Offer an estimate visit." };
+  }
+  if (isAvailability(question)) {
+    note(false, "none");
+    return { found: false, use: "check_openings", say: "Open times come from the calendar: use check_openings." };
+  }
+  const r = await searchKnowledge(tx, { businessId: deps.businessId, key: deps.key, actor: `agent:${AGENT_ID}`, question, q: vec ?? { vec: null }, started, customerId: call.customer_id ?? undefined });
+  events.push({ type: "row_written", table: "retrieval_log", action: "insert", at: stamp(deps) });
+  note(r.found, r.mode, r.passages.map((p) => `${p.source}#${p.heading}`));
+  if (!r.found) return { found: false, say: "Nothing on file for that. Say Sam will get back to them, and take a message." };
+  return {
+    found: true,
+    passages: r.passages.map((p) => ({ ref: p.ref, source: p.source, heading: p.heading, text: p.text, ...(p.ownerDecision ? { owner_decision: true, decided: p.effective } : {}) })),
+    rule: "Answer only from these passages. An owner_decision passage wins over any other passage. Never state a price from them.",
+  };
+}
+
 export async function runTool(deps: ToolDeps, callId: string, name: string, args: unknown): Promise<ToolResult> {
   const events: PanelEvent[] = [{ type: "tool_call", name, at: stamp(deps) }];
   const done = (output: Record<string, unknown>, ok = !("error" in output)): ToolResult => {
     events.push({ type: "tool_result", name, at: stamp(deps), ok });
     return { output, events };
   };
-  if (!["check_openings", "book_slot", "finish_call"].includes(name)) return done({ error: "Unknown tool" });
+  if (!["check_openings", "book_slot", "finish_call", "search_knowledge"].includes(name)) return done({ error: "Unknown tool" });
   if (!UUID.test(callId)) return done({ error: "Unknown call" });
   if (args && typeof args === "object") screen(deps, args as Record<string, unknown>, events);
+  // The question is embedded before the transaction, so a slow embedder never holds the call's lock.
+  const started = Date.now();
+  const q = name === "search_knowledge" ? ASK.safeParse(args) : null;
+  const vec = q?.success && !isOwnJobPrice(q.data.question) && !isAvailability(q.data.question) ? await embedQuery(deps.embedder, q.data.question) : null;
 
   try {
     const output = await asAgent(deps, async (tx) => {
       // Locked for the transaction, so parallel tool calls on one call run one after another.
-      const [call] = await tx.query<CallRow>(`select id, outcome, booked_job_id, started_at from calls where id = $1 for update`, [callId]);
+      const [call] = await tx.query<CallRow>(`select id, outcome, booked_job_id, started_at, customer_id from calls where id = $1 for update`, [callId]);
       if (!call) return { error: "Unknown call" };
       // A minute of grace past the cap, so a goodbye in flight can still be recorded.
       if (deps.now().getTime() - new Date(call.started_at).getTime() > MAX_CALL_MS + 60_000) {
@@ -170,6 +213,7 @@ export async function runTool(deps: ToolDeps, callId: string, name: string, args
       if (call.outcome && name !== "finish_call") return { error: "This call is already recorded." };
       if (name === "check_openings") return checkOpenings(deps, tx);
       if (name === "book_slot") return bookSlot(deps, tx, call, args, events);
+      if (name === "search_knowledge") return lookup(deps, tx, call, args, vec, started, events);
       return finishCall(deps, tx, call, args, events);
     });
     return done(output);

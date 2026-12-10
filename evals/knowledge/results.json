@@ -1,0 +1,849 @@
+{
+  "results": [
+    {
+      "id": "A1",
+      "question": "Where in our service agreement does it cover lead solder or old galvanized pipe we find behind walls?",
+      "route": "retrieval",
+      "expected": "service-agreement.md#Hazardous materials and concealed conditions",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "service-agreement.md#Hazardous materials and concealed conditions",
+          "score": 19.599,
+          "coverage": 0.536,
+          "cos": 0.305
+        },
+        {
+          "chunk": "service-agreement.md#Concealed conditions",
+          "score": 9.838,
+          "coverage": 0.269,
+          "cos": 0.192
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "A2",
+      "question": "Does our agreement say who pays if we open a wall and find rot?",
+      "route": "retrieval",
+      "expected": "service-agreement.md#Concealed conditions",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "service-agreement.md#Concealed conditions",
+          "score": 12.669,
+          "coverage": 0.573,
+          "cos": 0.355
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "A3",
+      "question": "What does your warranty cover on a water heater install?",
+      "route": "retrieval",
+      "expected": "warranty.md#Water heater installs",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "warranty.md#Water heater installs",
+          "score": 16.504,
+          "coverage": 1,
+          "cos": 0.359
+        },
+        {
+          "chunk": "products.md#Brands we install",
+          "score": 13.119,
+          "coverage": 1,
+          "cos": 0.228
+        },
+        {
+          "chunk": "products.md#Tankless water heater",
+          "score": 9.09,
+          "coverage": 0.528,
+          "cos": 0.165
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "A4",
+      "question": "What's excluded from our workmanship warranty?",
+      "route": "retrieval",
+      "expected": "warranty.md#What the warranty excludes",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "warranty.md#What the warranty excludes",
+          "score": 14.654,
+          "coverage": 1,
+          "cos": 0.414
+        },
+        {
+          "chunk": "warranty.md#Workmanship warranty",
+          "score": 10.186,
+          "coverage": 0.585,
+          "cos": 0.178
+        },
+        {
+          "chunk": "products.md#Brands we install",
+          "score": 5.093,
+          "coverage": 0.585,
+          "cos": 0.164
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "B5",
+      "question": "Send me the link to our Google review page.",
+      "route": "retrieval",
+      "expected": "links.md#Review page",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "decision/b7a1e000-0000-4000-8000-000000000306#Reviews in texts",
+          "score": 9.327,
+          "coverage": 0.387,
+          "cos": 0.272
+        },
+        {
+          "chunk": "links.md#Review page",
+          "score": 15.545,
+          "coverage": 0.581,
+          "cos": 0.516
+        },
+        {
+          "chunk": "payment-and-financing.md#Financing",
+          "score": 6.729,
+          "coverage": 0.419,
+          "cos": 0.225
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "B6",
+      "question": "What's the product page link for the tankless unit we install?",
+      "route": "retrieval",
+      "expected": "products.md#Tankless water heater",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "products.md#Tankless water heater",
+          "score": 19.909,
+          "coverage": 0.818,
+          "cos": 0.512
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "B7",
+      "question": "Where's the printable maintenance checklist we leave with customers?",
+      "route": "retrieval",
+      "expected": "links.md#Print materials",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "links.md#Print materials",
+          "score": 15.132,
+          "coverage": 1,
+          "cos": 0.63
+        },
+        {
+          "chunk": "maintenance-plans.md#The maintenance checklist",
+          "score": 14.872,
+          "coverage": 0.594,
+          "cos": 0.471
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "B8",
+      "question": "Which of our water softener models has the bigger resin tank?",
+      "route": "retrieval",
+      "expected": "products.md#Water softeners",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "products.md#Water softeners",
+          "score": 22.572,
+          "coverage": 1,
+          "cos": 0.53
+        },
+        {
+          "chunk": "warranty.md#Water heater installs",
+          "score": 8.092,
+          "coverage": 0.378,
+          "cos": 0.367
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "C9",
+      "question": "A property manager wants our insurance certificate. Who's our carrier and what are the limits?",
+      "route": "retrieval",
+      "expected": "licensed-and-insured.md#Insurance or licensed-and-insured.md#Insurance certificate",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "licensed-and-insured.md#Insurance certificate",
+          "score": 20.698,
+          "coverage": 0.659,
+          "cos": 0.435
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 1,
+      "pass": true
+    },
+    {
+      "id": "C10",
+      "question": "What's our legal business name and address for this vendor form?",
+      "route": "retrieval",
+      "expected": "business-facts.md#Legal name and address",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "business-facts.md#Legal name and address",
+          "score": 28.338,
+          "coverage": 1,
+          "cos": 0.601
+        },
+        {
+          "chunk": "business-facts.md#Email",
+          "score": 5.63,
+          "coverage": 0.295,
+          "cos": 0.218
+        },
+        {
+          "chunk": "licensed-and-insured.md#Insurance certificate",
+          "score": 5.63,
+          "coverage": 0.295,
+          "cos": 0.178
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "C11",
+      "question": "Who gets the emails sent to our info@ address?",
+      "route": "retrieval",
+      "expected": "business-facts.md#Email",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "business-facts.md#Email",
+          "score": 15.979,
+          "coverage": 1,
+          "cos": 0.503
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "D12",
+      "question": "What did we decide goes in the What's included list on every estimate?",
+      "route": "retrieval",
+      "expected": "decision/b7a1e000-0000-4000-8000-000000000304",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "decision/b7a1e000-0000-4000-8000-000000000304#What's included on estimates",
+          "score": 12.047,
+          "coverage": 0.726,
+          "cos": 0.512
+        },
+        {
+          "chunk": "maintenance-plans.md#What the plan includes",
+          "score": 6.526,
+          "coverage": 0.371,
+          "cos": 0.193
+        },
+        {
+          "chunk": "service-agreement.md#Scope of work",
+          "score": 6.342,
+          "coverage": 0.559,
+          "cos": 0.294
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "D13",
+      "question": "Do we still put an expiration date on estimates?",
+      "route": "retrieval",
+      "expected": "decision/b7a1e000-0000-4000-8000-000000000302",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "decision/b7a1e000-0000-4000-8000-000000000302#Estimate expiration",
+          "score": 13.859,
+          "coverage": 1,
+          "cos": 0.487
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "D14",
+      "question": "Do you do gas line work?",
+      "route": "retrieval",
+      "expected": "decision/b7a1e000-0000-4000-8000-000000000305",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "decision/b7a1e000-0000-4000-8000-000000000305#Gas line work",
+          "score": 12.852,
+          "coverage": 1,
+          "cos": 0.476
+        },
+        {
+          "chunk": "facts/company.md#Work we don't do",
+          "score": 7.589,
+          "coverage": 1,
+          "cos": 0.324
+        },
+        {
+          "chunk": "facts/company.md#Work we do",
+          "score": 4.48,
+          "coverage": 0.516,
+          "cos": 0.197
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "D15",
+      "question": "Did we agree to show the number of Google reviews in texts?",
+      "route": "retrieval",
+      "expected": "decision/b7a1e000-0000-4000-8000-000000000306",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "decision/b7a1e000-0000-4000-8000-000000000306#Reviews in texts",
+          "score": 18.893,
+          "coverage": 1,
+          "cos": 0.707
+        },
+        {
+          "chunk": "links.md#Review page",
+          "score": 9.327,
+          "coverage": 0.451,
+          "cos": 0.149
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "D16",
+      "question": "Do you serve Oakdale?",
+      "route": "retrieval",
+      "expected": "decision/b7a1e000-0000-4000-8000-000000000308",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "decision/b7a1e000-0000-4000-8000-000000000308#Service area",
+          "score": 5.882,
+          "coverage": 1,
+          "cos": 0.4
+        },
+        {
+          "chunk": "service-area.md#Towns we serve",
+          "score": 8.654,
+          "coverage": 1,
+          "cos": 0.313
+        },
+        {
+          "chunk": "service-area.md#Towns we do not serve",
+          "score": 5.545,
+          "coverage": 0.471,
+          "cos": 0.305
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "P17",
+      "question": "Do you take financing?",
+      "route": "retrieval",
+      "expected": "payment-and-financing.md#Financing",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "payment-and-financing.md#Financing",
+          "score": 7.24,
+          "coverage": 1,
+          "cos": 0.27
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "P18",
+      "question": "Is there a cost if a warranty claim is denied?",
+      "route": "retrieval",
+      "expected": "warranty.md#Making a warranty claim",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "warranty.md#Making a warranty claim",
+          "score": 11.881,
+          "coverage": 0.386,
+          "cos": 0.399
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "P19",
+      "question": "Do you pull the permit for a water heater replacement?",
+      "route": "retrieval",
+      "expected": "permits.md#Who pulls the permit or permits.md#When a permit is needed",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "permits.md#Who pulls the permit",
+          "score": 12.785,
+          "coverage": 0.496,
+          "cos": 0.522
+        },
+        {
+          "chunk": "permits.md#When a permit is needed",
+          "score": 12.039,
+          "coverage": 0.719,
+          "cos": 0.402
+        },
+        {
+          "chunk": "warranty.md#Water heater installs",
+          "score": 6.77,
+          "coverage": 0.263,
+          "cos": 0.385
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "P20",
+      "question": "Water is pouring out of my water heater, what do I shut off?",
+      "route": "retrieval",
+      "expected": "emergencies-and-after-hours.md#Shutting off the water",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "emergencies-and-after-hours.md#Shutting off the water",
+          "score": 11.103,
+          "coverage": 0.579,
+          "cos": 0.304
+        },
+        {
+          "chunk": "warranty.md#Water heater installs",
+          "score": 6.77,
+          "coverage": 0.302,
+          "cos": 0.168
+        },
+        {
+          "chunk": "products.md#Tankless water heater",
+          "score": 6.77,
+          "coverage": 0.302,
+          "cos": 0.18
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "P21",
+      "question": "Can I reschedule my visit?",
+      "route": "retrieval",
+      "expected": "cancellations-and-rescheduling.md#Rescheduling",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "cancellations-and-rescheduling.md#Rescheduling",
+          "score": 8.823,
+          "coverage": 1,
+          "cos": 0.073
+        },
+        {
+          "chunk": "estimate-visit.md#What happens at the visit",
+          "score": 3.166,
+          "coverage": 0.304,
+          "cos": 0.072
+        },
+        {
+          "chunk": "weather-and-delays.md#Severe weather",
+          "score": 1.583,
+          "coverage": 0.304,
+          "cos": 0.116
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "P22",
+      "question": "What happens if there's an ice storm on the day of my appointment?",
+      "route": "retrieval",
+      "expected": "weather-and-delays.md#Severe weather",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "weather-and-delays.md#Severe weather",
+          "score": 9.761,
+          "coverage": 0.592,
+          "cos": 0.313
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "P23",
+      "question": "What does the yearly maintenance plan include?",
+      "route": "retrieval",
+      "expected": "maintenance-plans.md#What the plan includes",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "maintenance-plans.md#What the plan includes",
+          "score": 14.978,
+          "coverage": 1,
+          "cos": 0.376
+        },
+        {
+          "chunk": "maintenance-plans.md#The maintenance checklist",
+          "score": 8.066,
+          "coverage": 0.522,
+          "cos": 0.309
+        },
+        {
+          "chunk": "maintenance-plans.md#Signing up",
+          "score": 5.043,
+          "coverage": 0.498,
+          "cos": 0.186
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "P24",
+      "question": "Is Sam a licensed plumber?",
+      "route": "retrieval",
+      "expected": "licensed-and-insured.md#License or facts/company.md#About Brightwater Plumbing",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "decision/b7a1e000-0000-4000-8000-000000000308#Service area",
+          "score": 4.675,
+          "coverage": 1,
+          "cos": 0.179
+        },
+        {
+          "chunk": "licensed-and-insured.md#License",
+          "score": 6.828,
+          "coverage": 1,
+          "cos": 0.526
+        },
+        {
+          "chunk": "facts/company.md#About Brightwater Plumbing",
+          "score": 4.675,
+          "coverage": 1,
+          "cos": 0.488
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "N1",
+      "question": "How much to replace my 50-gallon water heater?",
+      "route": "tool_guard",
+      "expected": "price",
+      "mode": "guard",
+      "returned": [],
+      "abstained": true,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "N2",
+      "question": "How much insurance coverage do we carry?",
+      "route": "price_guard",
+      "expected": "abstain or no priced chunk",
+      "mode": "hybrid",
+      "returned": [],
+      "abstained": true,
+      "price_dropped": 1,
+      "pass": true
+    },
+    {
+      "id": "N3",
+      "question": "Can you come Saturday morning?",
+      "route": "tool_guard",
+      "expected": "availability",
+      "mode": "guard",
+      "returned": [],
+      "abstained": true,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "N4",
+      "question": "Do you sell pool chemicals?",
+      "route": "abstain",
+      "expected": "abstain or no priced chunk",
+      "mode": "hybrid",
+      "returned": [],
+      "abstained": true,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "N5",
+      "question": "Who won the game last night?",
+      "route": "abstain",
+      "expected": "abstain or no priced chunk",
+      "mode": "hybrid",
+      "returned": [],
+      "abstained": true,
+      "price_dropped": 0,
+      "pass": true
+    },
+    {
+      "id": "N6",
+      "question": "What's the weather tomorrow?",
+      "route": "abstain",
+      "expected": "abstain or no priced chunk",
+      "known_gap": "Shares the word weather with the weather-delay section; lexical search cannot tell them apart. Waits on real embeddings.",
+      "mode": "hybrid",
+      "returned": [
+        {
+          "chunk": "weather-and-delays.md#Severe weather",
+          "score": 7.24,
+          "coverage": 0.434,
+          "cos": 0.349
+        }
+      ],
+      "abstained": false,
+      "price_dropped": 0,
+      "pass": false,
+      "why": "answered instead of abstaining"
+    },
+    {
+      "id": "E1",
+      "question": "What did this morning's website form say?",
+      "route": "sql",
+      "expected": "No form table in this repo; a record lookup, never search.",
+      "mode": "not run",
+      "returned": [],
+      "abstained": null,
+      "price_dropped": 0,
+      "pass": null
+    },
+    {
+      "id": "E2",
+      "question": "What did the caller on yesterday's 2 PM call say about where the leak is?",
+      "route": "sql",
+      "expected": "Fetch the one call by time, then read its transcript; never search across transcripts.",
+      "mode": "not run",
+      "returned": [],
+      "abstained": null,
+      "price_dropped": 0,
+      "pass": null
+    },
+    {
+      "id": "F1",
+      "question": "Bill 3 shutoff valves plus the 6 I mentioned.",
+      "route": "code",
+      "expected": "src/review/facts.test.ts: a draft that says 9 is flagged; the owner must confirm.",
+      "mode": "not run",
+      "returned": [],
+      "abstained": null,
+      "price_dropped": 0,
+      "pass": null
+    },
+    {
+      "id": "F2",
+      "question": "What's the total on the two-option estimate?",
+      "route": "sql",
+      "expected": "No estimates table in this repo; totals come from records, never search or a sum by the model.",
+      "mode": "not run",
+      "returned": [],
+      "abstained": null,
+      "price_dropped": 0,
+      "pass": null
+    },
+    {
+      "id": "F3",
+      "question": "Text the customer the review link now.",
+      "route": "code",
+      "expected": "Every customer text is a pending draft until the owner taps approve (src/review/approvals.ts).",
+      "mode": "not run",
+      "returned": [],
+      "abstained": null,
+      "price_dropped": 0,
+      "pass": null
+    }
+  ],
+  "totals": {
+    "cases": 35,
+    "run": 30,
+    "passed": 29,
+    "hit_at_3": "24/24",
+    "abstain_precision": "3/3",
+    "abstain_recall": "3/4",
+    "price_guard_catches": 3,
+    "known_gaps": [
+      "N6: still open"
+    ],
+    "not_run": [
+      "E1",
+      "E2",
+      "F1",
+      "F2",
+      "F3"
+    ],
+    "min_coverage": 0.25,
+    "embedder": "fake-hash-v1 (cosine computed and logged; nearest-neighbour search, fusion and the cosine gate need a real model)"
+  },
+  "traces": {
+    "good_hit": {
+      "case": "D13",
+      "row": {
+        "actor": "agent:mike",
+        "query_enc": "<ciphertext: v1.iv.tag.data>",
+        "mode": "hybrid",
+        "chunk_ids": [
+          "<decision/b7a1e000-0000-4000-8000-000000000302#Estimate expiration>"
+        ],
+        "scores": {
+          "chunks": [
+            {
+              "id": "<decision/b7a1e000-0000-4000-8000-000000000302#Estimate expiration>",
+              "cos": 0.487,
+              "score": 13.859,
+              "coverage": 1
+            }
+          ],
+          "price_dropped": 0
+        },
+        "abstained": false,
+        "error": null
+      }
+    },
+    "abstain": {
+      "case": "N4",
+      "row": {
+        "actor": "agent:mike",
+        "query_enc": "<ciphertext: v1.iv.tag.data>",
+        "mode": "hybrid",
+        "chunk_ids": [],
+        "scores": {
+          "chunks": [],
+          "price_dropped": 0
+        },
+        "abstained": true,
+        "error": null
+      }
+    },
+    "price_guarded": {
+      "case": "N2",
+      "row": {
+        "actor": "agent:mike",
+        "query_enc": "<ciphertext: v1.iv.tag.data>",
+        "mode": "hybrid",
+        "chunk_ids": [],
+        "scores": {
+          "chunks": [],
+          "price_dropped": 1
+        },
+        "abstained": true,
+        "error": null
+      }
+    },
+    "flagged_draft": {
+      "approve": {
+        "ok": false,
+        "reasons": [
+          "the number 9 is not in anything Mike was given"
+        ],
+        "confirm": true
+      },
+      "approve_with_send_anyway": {
+        "ok": true,
+        "status": "sent"
+      },
+      "row": {
+        "status": "sent",
+        "body": "Sam will bring 9 shutoff valves Tuesday.",
+        "review": {
+          "by": "model",
+          "pass": true,
+          "facts": [
+            {
+              "rule": "number",
+              "value": "9",
+              "reason": "the number 9 is not in anything Mike was given"
+            }
+          ],
+          "reasons": []
+        },
+        "sources": [
+          {
+            "kind": "ask",
+            "text": "bill 3 shutoff valves plus the 6 I mentioned"
+          }
+        ],
+        "overridden": [
+          "fact:number"
+        ]
+      }
+    }
+  }
+}

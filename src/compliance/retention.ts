@@ -7,4 +7,6 @@ export const RETENTION = {
   loginLinkDays: 1,
   /** Ended or expired sessions are removed after this many days. */
   sessionDays: 30,
+  /** Knowledge search logs (the question is encrypted, but may quote a customer) are removed after this many days. */
+  retrievalLogDays: 90,
 } as const;

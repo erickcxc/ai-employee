@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { decideAction } from "@/app/actions";
+import { decideAction, decideRuleAction } from "@/app/actions";
 
 export function Card({ title, children, tone }: { title?: string; children: ReactNode; tone?: "wait" }) {
   return (
@@ -39,7 +39,7 @@ export function DraftCard({ draft, canApprove, back }: { draft: { id: string; bo
           <textarea name="body" defaultValue={draft.body} rows={briefing ? 7 : 3} maxLength={briefing ? 2000 : 320} aria-label="Message" className="mt-2 w-full resize-none rounded-lg bg-black/30 p-2 text-[15px] leading-[1.45] outline-none focus:ring-1 focus:ring-[var(--teal)]" />
           {flags.length > 0 && (
             <div className="mt-2 rounded-lg bg-amber-200/10 p-2 text-[14px] text-amber-100">
-              <p className="font-semibold">Are you sure? Mike read the thread and noticed:</p>
+              <p className="font-semibold">Are you sure? Mike checked the thread and his sources and noticed:</p>
               <ul className="mt-1 list-disc pl-5">{flags.map((f) => <li key={f}>{f}</li>)}</ul>
               <label className="mt-2 flex items-center gap-2"><input type="checkbox" name="confirm" value="yes" /> Send anyway</label>
             </div>
@@ -54,6 +54,28 @@ export function DraftCard({ draft, canApprove, back }: { draft: { id: string; bo
           <p className="mt-2 text-[15px] leading-[1.45]">{draft.body}</p>
           <p className="mt-2 text-[13px] text-amber-200">Waiting on the owner&apos;s OK</p>
         </>
+      )}
+    </form>
+  );
+}
+
+/** A standing rule Mike heard the owner state. Nothing changes until the owner confirms it. */
+export function RuleCard({ rule, canApprove }: { rule: { id: string; topic: string; decision: string; heard: string | null; replaces?: string | null; refused?: string | null }; canApprove: boolean }) {
+  return (
+    <form action={decideRuleAction} className="rounded-xl border border-amber-200/25 bg-amber-200/[0.05] p-3">
+      <p className="font-mono text-[10.5px] tracking-[0.12em] text-amber-200 uppercase">Save as a team rule? · {rule.topic}</p>
+      <input type="hidden" name="id" value={rule.id} />
+      {rule.heard && <p className="mt-2 text-[13px] text-[var(--muted)]">You said: “{rule.heard}”</p>}
+      <p className="mt-2 text-[15px] leading-[1.45]">{rule.decision}</p>
+      {rule.replaces && <p className="mt-1 text-[13px] text-[var(--muted)]">Replaces: “{rule.replaces}”</p>}
+      {rule.refused && <p className="mt-2 rounded-lg bg-red-400/10 px-2 py-1.5 text-[13px] text-red-300">Can&apos;t save: this rule {rule.refused}. The rule in force stays.</p>}
+      {canApprove ? (
+        <div className="mt-2 flex gap-2">
+          {!rule.refused && <button name="action" value="approve" className="flex-1 rounded-lg bg-[var(--teal)] py-2 text-[14px] font-semibold text-black">Save rule</button>}
+          <button name="action" value="reject" className="rounded-lg border border-white/15 px-4 py-2 text-[14px] text-[var(--muted)]">Reject</button>
+        </div>
+      ) : (
+        <p className="mt-2 text-[13px] text-amber-200">Waiting on the owner&apos;s OK</p>
       )}
     </form>
   );

@@ -50,4 +50,14 @@ describe("providers", () => {
   test("an unknown mode is an error, not a silent default", () => {
     expect(() => providers({ PROVIDERS: "prod" })).toThrow("PROVIDERS");
   });
+
+  test("the fake embedder is deterministic and unit length; the live one fails closed without a key", async () => {
+    const e = providers({ PROVIDERS: "fake" }).embedder;
+    const [a, b] = await e.embed(["water heater warranty", "water heater warranty"]);
+    expect(a).toEqual(b);
+    expect(a).toHaveLength(1536);
+    expect(Math.hypot(...a)).toBeCloseTo(1, 6);
+    expect(() => providers({ PROVIDERS: "live" })).toThrow("OPENAI_API_KEY");
+    expect(providers({ PROVIDERS: "live", OPENAI_API_KEY: "test" }).embedder.model).toBe("text-embedding-3-small");
+  });
 });

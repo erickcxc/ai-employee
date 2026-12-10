@@ -3,14 +3,15 @@
 // encrypted and are only decrypted to send an approved text.
 import type { Actor, Db } from "@/db";
 import { slotLabel } from "@/agent/tools";
-import type { DraftReview } from "@/review/approvals";
+import { draftFlags, type DraftReview } from "@/review/approvals";
+import { refuseReason } from "@/knowledge/decisions";
 
 type Status = "lead" | "scheduled" | "done" | "paid";
 export type Waiting = { id: string; customerId: string | null; customer: string | null; body: string; kind: string; status: "pending" | "approved"; ask: string | null; flags: string[] };
 type Row = Omit<Waiting, "flags"> & { review: DraftReview | null };
 
-/** What the thread check flagged on a draft: the owner sees it and is asked "are you sure?". */
-const withFlags = ({ review, ...d }: Row): Waiting => ({ ...d, flags: review?.thread?.verdict === "flag" ? review.thread.findings.map((f) => f.reason) : [] });
+/** What the thread check and the fact check flagged on a draft: the owner sees it and is asked "are you sure?". */
+const withFlags = ({ review, ...d }: Row): Waiting => ({ ...d, flags: draftFlags(review).map((f) => f.reason) });
 
 export async function today(db: Db, actor: Actor, now: Date) {
   return db.as(actor, async (tx) => {
@@ -19,6 +20,12 @@ export async function today(db: Db, actor: Actor, now: Date) {
       `select d.id, d.customer_id as "customerId", c.name as customer, d.body, d.kind, d.status, d.owner_ask as ask, d.review
        from drafts d left join customers c on c.id = d.customer_id where d.status in ('pending', 'approved') order by d.created_at`,
     )).map(withFlags);
+    // "replaces" is the rule in force on the same topic, which saving this one would retire.
+    const rules = (await tx.query<{ id: string; topic: string; decision: string; heard: string | null; replaces: string | null }>(
+      `select p.id, p.topic, p.decision, p.source_text as heard, c.decision as replaces
+       from policy_decisions p left join current_decisions c on c.topic_key = p.topic_key
+       where p.status = 'proposed' order by p.created_at`,
+    )).map((r) => ({ ...r, refused: refuseReason(`${r.topic}. ${r.decision}`) }));
     const counts = await tx.query<{ status: Status; n: string }>(`select status, count(*) n from jobs where status <> 'lost' group by status`);
     const pipeline = { lead: 0, scheduled: 0, done: 0, paid: 0 };
     for (const r of counts) pipeline[r.status] = Number(r.n);
@@ -34,6 +41,7 @@ export async function today(db: Db, actor: Actor, now: Date) {
     );
     return {
       waiting,
+      rules,
       pipeline,
       visits: visits.map((v) => ({ when: slotLabel(new Date(v.starts_at), new Date(v.ends_at), biz.timezone), customer: v.customer, job: v.job })),
       lastCall: lastCall ?? null,

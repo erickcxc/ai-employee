@@ -8,6 +8,7 @@ import { openDb } from "../../src/db";
 import { fieldKey } from "../../src/db/crypto";
 import { BRIGHTWATER, seed } from "../../src/db/seed";
 import { runTool, startCall } from "../../src/agent/tools";
+import { fakeEmbedder } from "../../src/providers";
 
 export const SUITE_NOW = new Date("2026-11-16T14:30:00Z"); // Monday 9:30 AM in Springfield, as in suite.yaml
 
@@ -16,7 +17,7 @@ const key = fieldKey({ PROVIDERS: "fake" });
 const db = await openDb();
 await db.migrate();
 await seed(db, { now: SUITE_NOW, key });
-const deps = { db, key, businessId: BRIGHTWATER, now: () => SUITE_NOW };
+const deps = { db, key, businessId: BRIGHTWATER, now: () => SUITE_NOW, embedder: fakeEmbedder() };
 const callId = await startCall(deps);
 const { output } = await runTool(deps, callId, tool, args);
 await db.close();

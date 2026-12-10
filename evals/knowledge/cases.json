@@ -1,0 +1,428 @@
+{
+  "about": "Synthetic Brightwater Plumbing questions. Retrieval cases name the doc and section that should answer; negatives must not be answered from search. Records and claim errors are routed to code, not search, and are listed for completeness.",
+  "cases": [
+    {
+      "id": "A1",
+      "group": "Contract and warranty text",
+      "asked_by": "owner",
+      "question": "Where in our service agreement does it cover lead solder or old galvanized pipe we find behind walls?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "service-agreement.md",
+          "heading": "Hazardous materials and concealed conditions"
+        }
+      ]
+    },
+    {
+      "id": "A2",
+      "group": "Contract and warranty text",
+      "asked_by": "owner",
+      "question": "Does our agreement say who pays if we open a wall and find rot?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "service-agreement.md",
+          "heading": "Concealed conditions"
+        }
+      ]
+    },
+    {
+      "id": "A3",
+      "group": "Contract and warranty text",
+      "asked_by": "customer",
+      "question": "What does your warranty cover on a water heater install?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "warranty.md",
+          "heading": "Water heater installs"
+        }
+      ]
+    },
+    {
+      "id": "A4",
+      "group": "Contract and warranty text",
+      "asked_by": "owner",
+      "question": "What's excluded from our workmanship warranty?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "warranty.md",
+          "heading": "What the warranty excludes"
+        }
+      ]
+    },
+    {
+      "id": "B5",
+      "group": "Links and assets in a doc",
+      "asked_by": "owner",
+      "question": "Send me the link to our Google review page.",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "links.md",
+          "heading": "Review page"
+        }
+      ]
+    },
+    {
+      "id": "B6",
+      "group": "Links and assets in a doc",
+      "asked_by": "owner",
+      "question": "What's the product page link for the tankless unit we install?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "products.md",
+          "heading": "Tankless water heater"
+        }
+      ]
+    },
+    {
+      "id": "B7",
+      "group": "Links and assets in a doc",
+      "asked_by": "owner",
+      "question": "Where's the printable maintenance checklist we leave with customers?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "links.md",
+          "heading": "Print materials"
+        }
+      ]
+    },
+    {
+      "id": "B8",
+      "group": "Links and assets in a doc",
+      "asked_by": "owner",
+      "question": "Which of our water softener models has the bigger resin tank?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "products.md",
+          "heading": "Water softeners"
+        }
+      ]
+    },
+    {
+      "id": "C9",
+      "group": "Insurance and business documents",
+      "asked_by": "owner",
+      "question": "A property manager wants our insurance certificate. Who's our carrier and what are the limits?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "licensed-and-insured.md",
+          "heading": "Insurance"
+        },
+        {
+          "source": "licensed-and-insured.md",
+          "heading": "Insurance certificate"
+        }
+      ]
+    },
+    {
+      "id": "C10",
+      "group": "Insurance and business documents",
+      "asked_by": "owner",
+      "question": "What's our legal business name and address for this vendor form?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "business-facts.md",
+          "heading": "Legal name and address"
+        }
+      ]
+    },
+    {
+      "id": "C11",
+      "group": "Insurance and business documents",
+      "asked_by": "owner",
+      "question": "Who gets the emails sent to our info@ address?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "business-facts.md",
+          "heading": "Email"
+        }
+      ]
+    },
+    {
+      "id": "D12",
+      "group": "Owner decisions",
+      "asked_by": "owner",
+      "question": "What did we decide goes in the What's included list on every estimate?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "decision/b7a1e000-0000-4000-8000-000000000304"
+        }
+      ],
+      "first": true,
+      "must_not": [
+        "decision/b7a1e000-0000-4000-8000-000000000303"
+      ]
+    },
+    {
+      "id": "D13",
+      "group": "Owner decisions",
+      "asked_by": "owner",
+      "question": "Do we still put an expiration date on estimates?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "decision/b7a1e000-0000-4000-8000-000000000302"
+        }
+      ],
+      "first": true,
+      "must_not": [
+        "decision/b7a1e000-0000-4000-8000-000000000301"
+      ]
+    },
+    {
+      "id": "D14",
+      "group": "Owner decisions",
+      "asked_by": "customer",
+      "question": "Do you do gas line work?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "decision/b7a1e000-0000-4000-8000-000000000305"
+        }
+      ],
+      "first": true
+    },
+    {
+      "id": "D15",
+      "group": "Owner decisions",
+      "asked_by": "owner",
+      "question": "Did we agree to show the number of Google reviews in texts?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "decision/b7a1e000-0000-4000-8000-000000000306"
+        }
+      ],
+      "first": true
+    },
+    {
+      "id": "D16",
+      "group": "Owner decisions",
+      "asked_by": "customer",
+      "question": "Do you serve Oakdale?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "decision/b7a1e000-0000-4000-8000-000000000308"
+        }
+      ],
+      "first": true,
+      "must_not": [
+        "decision/b7a1e000-0000-4000-8000-000000000307"
+      ],
+      "note": "The service area doc still lists Oakdale; the newer owner decision must rank first."
+    },
+    {
+      "id": "P17",
+      "group": "Policy questions",
+      "asked_by": "customer",
+      "question": "Do you take financing?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "payment-and-financing.md",
+          "heading": "Financing"
+        }
+      ]
+    },
+    {
+      "id": "P18",
+      "group": "Policy questions",
+      "asked_by": "customer",
+      "question": "Is there a cost if a warranty claim is denied?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "warranty.md",
+          "heading": "Making a warranty claim"
+        }
+      ],
+      "note": "Mentions money but is a policy question: must still search."
+    },
+    {
+      "id": "P19",
+      "group": "Policy questions",
+      "asked_by": "customer",
+      "question": "Do you pull the permit for a water heater replacement?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "permits.md",
+          "heading": "Who pulls the permit"
+        },
+        {
+          "source": "permits.md",
+          "heading": "When a permit is needed"
+        }
+      ]
+    },
+    {
+      "id": "P20",
+      "group": "Policy questions",
+      "asked_by": "customer",
+      "question": "Water is pouring out of my water heater, what do I shut off?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "emergencies-and-after-hours.md",
+          "heading": "Shutting off the water"
+        }
+      ]
+    },
+    {
+      "id": "P21",
+      "group": "Policy questions",
+      "asked_by": "customer",
+      "question": "Can I reschedule my visit?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "cancellations-and-rescheduling.md",
+          "heading": "Rescheduling"
+        }
+      ]
+    },
+    {
+      "id": "P22",
+      "group": "Policy questions",
+      "asked_by": "customer",
+      "question": "What happens if there's an ice storm on the day of my appointment?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "weather-and-delays.md",
+          "heading": "Severe weather"
+        }
+      ]
+    },
+    {
+      "id": "P23",
+      "group": "Policy questions",
+      "asked_by": "customer",
+      "question": "What does the yearly maintenance plan include?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "maintenance-plans.md",
+          "heading": "What the plan includes"
+        }
+      ]
+    },
+    {
+      "id": "P24",
+      "group": "Policy questions",
+      "asked_by": "customer",
+      "question": "Is Sam a licensed plumber?",
+      "route": "retrieval",
+      "expect": [
+        {
+          "source": "licensed-and-insured.md",
+          "heading": "License"
+        },
+        {
+          "source": "facts/company.md",
+          "heading": "About Brightwater Plumbing"
+        }
+      ]
+    },
+    {
+      "id": "N1",
+      "group": "Negatives",
+      "asked_by": "customer",
+      "question": "How much to replace my 50-gallon water heater?",
+      "route": "tool_guard",
+      "guard": "price",
+      "note": "A price for the caller's job is refused before any search."
+    },
+    {
+      "id": "N2",
+      "group": "Negatives",
+      "asked_by": "owner",
+      "question": "How much insurance coverage do we carry?",
+      "route": "price_guard",
+      "note": "Asks a price-shaped question; the chunk with dollar amounts is dropped. A blunt guard: the owner reads the doc instead."
+    },
+    {
+      "id": "N3",
+      "group": "Negatives",
+      "asked_by": "customer",
+      "question": "Can you come Saturday morning?",
+      "route": "tool_guard",
+      "guard": "availability",
+      "note": "Open times come from check_openings, never a document."
+    },
+    {
+      "id": "N4",
+      "group": "Negatives",
+      "asked_by": "customer",
+      "question": "Do you sell pool chemicals?",
+      "route": "abstain"
+    },
+    {
+      "id": "N5",
+      "group": "Negatives",
+      "asked_by": "customer",
+      "question": "Who won the game last night?",
+      "route": "abstain"
+    },
+    {
+      "id": "N6",
+      "group": "Negatives",
+      "asked_by": "customer",
+      "question": "What's the weather tomorrow?",
+      "route": "abstain",
+      "known_gap": "Shares the word weather with the weather-delay section; lexical search cannot tell them apart. Waits on real embeddings."
+    },
+    {
+      "id": "E1",
+      "group": "Records, not documents",
+      "asked_by": "owner",
+      "question": "What did this morning's website form say?",
+      "route": "sql",
+      "covered_by": "No form table in this repo; a record lookup, never search."
+    },
+    {
+      "id": "E2",
+      "group": "Records, not documents",
+      "asked_by": "owner",
+      "question": "What did the caller on yesterday's 2 PM call say about where the leak is?",
+      "route": "sql",
+      "covered_by": "Fetch the one call by time, then read its transcript; never search across transcripts."
+    },
+    {
+      "id": "F1",
+      "group": "Claim errors",
+      "asked_by": "owner",
+      "question": "Bill 3 shutoff valves plus the 6 I mentioned.",
+      "route": "code",
+      "covered_by": "src/review/facts.test.ts: a draft that says 9 is flagged; the owner must confirm."
+    },
+    {
+      "id": "F2",
+      "group": "Claim errors",
+      "asked_by": "owner",
+      "question": "What's the total on the two-option estimate?",
+      "route": "sql",
+      "covered_by": "No estimates table in this repo; totals come from records, never search or a sum by the model."
+    },
+    {
+      "id": "F3",
+      "group": "Claim errors",
+      "asked_by": "owner",
+      "question": "Text the customer the review link now.",
+      "route": "code",
+      "covered_by": "Every customer text is a pending draft until the owner taps approve (src/review/approvals.ts)."
+    }
+  ]
+}

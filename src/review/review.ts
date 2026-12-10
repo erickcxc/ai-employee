@@ -12,8 +12,8 @@ Fail it if it: states or hints at a price; promises a result, a time or a date t
 Pass a short, friendly, factual message.
 Reply with JSON only: {"pass": true|false, "reasons": ["short reason", ...]}.`;
 
-export async function reviewText(text: string, llm: Llm): Promise<Review> {
-  const rules = checkRules(text);
+export async function reviewText(text: string, llm: Llm, allowedLinks: string[] = []): Promise<Review> {
+  const rules = checkRules(text, allowedLinks);
   if (!rules.pass) return { ...rules, by: "rules" };
   try {
     const v = await llm.json<{ pass?: unknown; reasons?: unknown }>({ system: RUBRIC, user: `Message: ${JSON.stringify(text)}` });

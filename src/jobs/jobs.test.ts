@@ -6,7 +6,9 @@ import { providers } from "@/providers";
 import { runTool, startCall } from "@/agent/tools";
 import { decideDraft } from "@/review/approvals";
 import { CHECKS } from "@/review/thread";
-import { textThread } from "@/team/queries";
+import { textThread, today } from "@/team/queries";
+import { confirmDecision } from "@/knowledge/decisions";
+import { fakeEmbedder } from "@/providers";
 import { afterCall, buildBriefing, deleteCustomer, draftFromAsk, gradeCall, runRetention } from "./index";
 
 let db: Db;
@@ -195,5 +197,64 @@ describe("retention and deletion", () => {
     expect(del.actor).toBe(`owner:${SEED.owner.id}`);
     expect(JSON.stringify(del)).not.toContain("Okafor");
     expect(await verifyAuditChain(db)).toEqual({ ok: true });
+  });
+});
+
+describe("standing rules from the owner", () => {
+  // Runs after Dana is deleted above: Priya gets a one-message thread of her own.
+  const priya = SEED.customers[0].id;
+  const dana = async () => {
+    if (!(await rows(`select 1 from messages where customer_id = $1`, [priya])).length) {
+      await db.admin.query(`insert into messages (business_id, customer_id, direction, body) values ($1, $2, 'in', 'Do you take financing on a water heater?')`, [BRIGHTWATER, priya]);
+    }
+    return priya;
+  };
+  const clear = () => ({ checks: CHECKS.map((c) => ({ id: c.id, violated: false, reason: "" })), value_score: 8, value_reason: "answers her" });
+
+  test("a rule the owner states is proposed, never confirmed, and waits on Today", async () => {
+    const c = ctx([{ text: "Sam will see you Thursday.", note: "", used: [], standing_rule: { topic: "Weekend visits", decision: "No Sunday visits." } }, { pass: true, reasons: [] }, clear()]);
+    const r = await draftFromAsk(c, owner, { customerId: await dana(), ask: "tell her thursday. and from now on no sunday visits" });
+    expect(r.ruleProposed).toBeDefined();
+    const [p] = await rows<{ status: string; source_text: string }>(`select status, source_text from policy_decisions where id = $1`, [r.ruleProposed]);
+    expect(p).toEqual({ status: "proposed", source_text: "tell her thursday. and from now on no sunday visits" });
+  });
+
+  test("a malformed rule from the writer is ignored", async () => {
+    const c = ctx([{ text: "Sam will see you Thursday.", note: "", standing_rule: { topic: "" } }, { pass: true, reasons: [] }, clear()]);
+    expect((await draftFromAsk(c, owner, { customerId: await dana(), ask: "tell her thursday" })).ruleProposed).toBeUndefined();
+  });
+
+  test("the draft records its sources: the thread, the ask, knowledge passages and the fact sheet", async () => {
+    const c = ctx([{ text: "Sam will see you Thursday.", note: "" }, { pass: true, reasons: [] }, clear()]);
+    const r = await draftFromAsk(c, owner, { customerId: await dana(), ask: "tell her thursday" });
+    const [d] = await rows<{ sources: { kind: string }[] }>(`select sources from drafts where id = $1`, [r.draftId]);
+    // Her question about financing was looked up in the knowledge, so the passages are sources too.
+    expect(new Set(d.sources.map((s) => s.kind))).toEqual(new Set(["thread", "ask", "knowledge", "facts"]));
+  });
+
+  test("a new rule on a current topic reuses it: the card shows what it replaces, and saving it supersedes the old rule", async () => {
+    const c = ctx([{ text: "Sam will see you Thursday.", note: "", standing_rule: { topic: "Service area", decision: "We no longer serve Riverton. Refer Riverton callers to another licensed plumber." } }, { pass: true, reasons: [] }, clear()]);
+    const asked: string[] = [];
+    const json = c.providers.llm.json.bind(c.providers.llm);
+    c.providers.llm.json = (async (i: { system: string; user: string }) => { asked.push(i.user); return json(i); }) as typeof c.providers.llm.json;
+    const r = await draftFromAsk(c, owner, { customerId: await dana(), ask: "tell her thursday. and we don't go to riverton anymore" });
+    // The writer was shown the rules in force, so it could reuse the topic.
+    expect(JSON.parse(asked[0]).current_rules.map((x: { topic: string }) => x.topic)).toContain("Service area");
+    const card = (await today(db, owner, NOW)).rules.find((x) => x.id === r.ruleProposed);
+    expect(card?.replaces).toContain("We no longer serve Oakdale");
+    expect(await confirmDecision(db, owner, r.ruleProposed!, fakeEmbedder())).toEqual({ ok: true, supersedes: "b7a1e000-0000-4000-8000-000000000308" });
+  });
+
+  test("old search logs are removed by retention", async () => {
+    await db.admin.query(`insert into retrieval_log (business_id, at, actor, query_enc, mode, abstained) values ($1, $2, 'agent:mike', 'v1.x.y.z', 'lexical', true)`, [BRIGHTWATER, new Date(NOW.getTime() - 100 * 86_400_000)]);
+    expect((await runRetention(db, NOW)).searchLogsRemoved).toBeGreaterThanOrEqual(1);
+    expect(await rows(`select 1 from retrieval_log where at < $1`, [new Date(NOW.getTime() - 90 * 86_400_000)])).toEqual([]);
+  });
+
+  test("deleting a customer deletes the searches their messages started", async () => {
+    const priya = SEED.customers[0].id;
+    expect((await rows(`select 1 from retrieval_log where customer_id = $1`, [priya])).length).toBeGreaterThan(0);
+    expect(await deleteCustomer(ctx(), owner, priya)).toMatchObject({ ok: true, removed: { customer: 1 } });
+    expect(await rows(`select 1 from retrieval_log where customer_id = $1`, [priya])).toEqual([]);
   });
 });

@@ -2,11 +2,13 @@
 // which switches to that actor's role (owner, team or agent) and scopes it to one business for the
 // transaction, so row-level security and grants decide what it can touch (SOC 2 CC6.1, CC6.3).
 // `admin` is for migrations, the seed and tests only.
-// Local and tests: an in-process Postgres (PGlite). Production: any Postgres via DATABASE_URL.
+// Local and tests: an in-process Postgres (PGlite) with pgvector. Production: any Postgres with the
+// pgvector extension available, via DATABASE_URL.
 import { mkdirSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 import postgres from "postgres";
 
 export type Role = "owner" | "team" | "agent";
@@ -42,7 +44,7 @@ type Driver = {
 
 function pglite(dataDir?: string, restoreFrom?: Blob): Driver {
   if (dataDir) mkdirSync(dataDir, { recursive: true });
-  const pg = new PGlite({ dataDir, ...(restoreFrom ? { loadDataDir: restoreFrom } : {}) });
+  const pg = new PGlite({ dataDir, extensions: { vector }, ...(restoreFrom ? { loadDataDir: restoreFrom } : {}) });
   const wrap = (q: Pick<PGlite, "query" | "exec">) => ({
     query: async <T>(sql: string, params: unknown[] = []) => (await q.query<T>(sql, params)).rows,
     exec: async (sql: string) => void (await q.exec(sql)),

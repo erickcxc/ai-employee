@@ -3,6 +3,10 @@
 // reply waiting for Sam's tap. Every person, number, email and street is invented: numbers are in the
 // 555-0100 to 555-0199 range reserved for fiction, emails use the .example domain, and
 // assertSynthetic() fails the seed if anything drifts from that.
+import { join } from "node:path";
+import { fakeEmbedder, type Embedder } from "@/providers";
+import { chunkText, embedAll, ingest, readCorpus } from "@/knowledge/ingest";
+import { topicKey, writeDecisionDoc } from "@/knowledge/decisions";
 import { emailHash, encryptField, lookupHash } from "./crypto";
 import type { Db } from "./index";
 
@@ -58,6 +62,20 @@ export const SEED = {
     { customer: "Dana Cole", direction: "in" as const, body: "Great. Quote then too?", minutesAgo: 70 },
   ],
   draft: { customer: "Dana Cole", body: "Yes, a written quote on the spot. See you Thursday!" },
+  // Rules Sam stated over the months, oldest first. A later rule on the same topic replaces the
+  // earlier one, so search must return the newer and never the older.
+  decisions: [
+    { n: 301, topic: "Estimate expiration", decision: "Every estimate says it is valid for 30 days.", at: "2026-06-02" },
+    { n: 302, topic: "Estimate expiration", decision: "We no longer put an expiration date on estimates. If more than 60 days pass before the work starts, Sam rechecks the job first.", at: "2026-10-14", supersedes: 301 },
+    { n: 303, topic: "What's included on estimates", decision: "Every estimate lists parts and labor.", at: "2026-05-11" },
+    { n: 304, topic: "What's included on estimates", decision: "The What's included list on every estimate: parts and fixtures by brand and model, labor, the permit and inspection when needed, haul-away of the old equipment, and cleanup.", at: "2026-09-20", supersedes: 303 },
+    { n: 305, topic: "Gas line work", decision: "No gas line work of any kind. Refer callers to a licensed gas fitter.", at: "2026-08-03" },
+    { n: 306, topic: "Reviews in texts", decision: "In texts to customers, show our star rating only, never the number of Google reviews.", at: "2026-10-01" },
+    { n: 307, topic: "Service area", decision: "We serve Springfield, Riverton, Oakdale and Maple Grove.", at: "2026-04-01" },
+    { n: 308, topic: "Service area", decision: "We no longer serve Oakdale. Refer Oakdale callers to another licensed plumber. Springfield, Riverton, Maple Grove, Chatham and Rochester Falls are still in.", at: "2026-11-02", supersedes: 307 },
+  ] as { n: number; topic: string; decision: string; at: string; supersedes?: number }[],
+  // One rule Mike heard and proposed, waiting for Sam's tap on Today.
+  proposal: { topic: "Weekend visits", decision: "Saturday visits only for active leaks and no-water calls.", source: "from now on saturdays are for leaks and no water only" },
 };
 
 /** Throws if any value in the seed could belong to a real person. */
@@ -86,7 +104,7 @@ function localTime(base: Date, dayOffset: number, hour: number, tz: string): Dat
 
 const WINDOWS = [9, 11, 13, 15]; // two-hour visits
 
-export async function seed(db: Db, { now = new Date(), key }: { now?: Date; key: Buffer }) {
+export async function seed(db: Db, { now = new Date(), key, embedder = fakeEmbedder(), knowledgeDir = join(process.cwd(), "knowledge/brightwater") }: { now?: Date; key: Buffer; embedder?: Embedder; knowledgeDir?: string }) {
   assertSynthetic(SEED);
   const q = db.admin.query;
   const tz = SEED.business.timezone;
@@ -144,5 +162,28 @@ export async function seed(db: Db, { now = new Date(), key }: { now?: Date; key:
 
   await q(`insert into drafts (business_id, customer_id, kind, body, status, created_by, review) values ($1, $2, 'text', $3, 'pending', 'agent:mike', $4)`, [
     BRIGHTWATER, cid.get(SEED.draft.customer), SEED.draft.body, { pass: true, reasons: [] },
+  ]);
+
+  await seedKnowledge(db, embedder, knowledgeDir);
+}
+
+/** The documents, then the owner's rules: every rule is written as a doc, and replaced rules expired. */
+async function seedKnowledge(db: Db, embedder: Embedder, dir: string) {
+  await ingest(db, { businessId: BRIGHTWATER, docs: await readCorpus(dir), embedder });
+  const q = db.admin.query;
+  const { vectors } = await embedAll(embedder, SEED.decisions.map((d) => chunkText({ heading: d.topic, body: d.decision })));
+  for (const [i, d] of SEED.decisions.entries()) {
+    const row = { id: id(d.n), business_id: BRIGHTWATER, topic: d.topic, decision: d.decision, decided_at: `${d.at}T15:00:00Z` };
+    await q(
+      `insert into policy_decisions (id, business_id, topic, topic_key, decision, status, supersedes, proposed_by, decided_by, decided_at, created_at)
+       values ($1, $2, $3, $4, $5, 'confirmed', $6, 'agent:texts', $7, $8, $8)`,
+      [row.id, BRIGHTWATER, d.topic, topicKey(d.topic), d.decision, d.supersedes ? id(d.supersedes) : null, SEED.owner.id, row.decided_at],
+    );
+    await writeDecisionDoc(db.admin, row, vectors[i], vectors[i] ? embedder.model : null);
+    if (d.supersedes) await q(`update knowledge_docs set status = 'expired' where source = $1`, [`decision/${id(d.supersedes)}`]);
+  }
+  const p = SEED.proposal;
+  await q(`insert into policy_decisions (business_id, topic, topic_key, decision, status, source_text, proposed_by) values ($1, $2, $3, $4, 'proposed', $5, 'agent:texts')`, [
+    BRIGHTWATER, p.topic, topicKey(p.topic), p.decision, p.source,
   ]);
 }
