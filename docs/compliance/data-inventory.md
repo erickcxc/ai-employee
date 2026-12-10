@@ -40,6 +40,10 @@ records), **Internal** (operational).
 | `messages` | Texts sent and received | Restricted | Row-level security | Owner, team | Until the customer is deleted |
 | `drafts` | Texts and briefings waiting for approval, with their review | Confidential | Row-level security; agent can only insert pending | Owner (decides), team (reads) | Until the customer is deleted |
 | `files` | File names and storage keys for job photos and documents | Confidential | Row-level security | Owner, team | Until the customer is deleted |
+| `knowledge_docs` | The business's own documents (policies, warranty, service area) and the owner's confirmed rules, one row each, with a content hash | Internal | Row-level security; written by ingest (admin) or by the owner confirming a rule | Owner, team, agent | Until the document is removed from disk (then expired) |
+| `knowledge_chunks` | One section of a document, its full-text vectors and an embedding. Any dollar amount (digits or words) tags the chunk no_quote, and such a chunk is never returned to the agent | Internal | Row-level security; documents stating a service price are rejected at ingest | Owner, team, agent | Until its document changes or expires |
+| `policy_decisions` | Standing rules the owner stated: proposed by Mike, confirmed or rejected by the owner, each replacing the last on its topic | Confidential | Row-level security; agent can only insert proposed; only the owner confirms | Owner, team, agent | Life of the account |
+| `retrieval_log` | Every knowledge search: the question (encrypted), the customer it came from if any, the chunks returned, scores, whether Mike abstained | Restricted (question) | Question encrypted (AES-256-GCM); agent inserts only; nobody updates; the owner can delete only rows tied to a customer, which customer deletion does | Owner | 90 days, or until the customer is deleted. A search is tied to a customer when it came from their text or from a call already matched to them; a search from a call with no known customer yet is removed by the 90-day retention only |
 | `login_tokens` | Hash of each one-time sign-in link | Restricted | Only the hash is stored; sign-in role only | Sign-in role | 1 day after it expires |
 | `sessions` | Who is signed in, until when | Internal | Server-side; revocable; sign-in role and owner only | Owner, sign-in role | 30 days after it ends |
 | `audit_log` | Who did what, when, to which row (never message content) | Confidential | Append-only, hash-chained, owner-read-only | Owner | Not pruned by the app. Set by the company's retention policy (at least one year recommended) |
@@ -55,7 +59,7 @@ records), **Internal** (operational).
 ## Deleting a customer
 
 The owner can delete a customer from the team app. That removes the customer, their jobs, calls,
-messages, drafts, file records and every briefing that names them, and frees their calendar slots,
+messages, drafts, file records, the knowledge searches their messages started and every briefing that names them, and frees their calendar slots,
 in one transaction. The audit log
 keeps a row for each deletion with the actor and the time, not the content
 (`src/jobs/index.ts`, tested in `src/jobs/jobs.test.ts` "the owner can delete a customer everywhere; the audit log keeps that it happened, not what was said").

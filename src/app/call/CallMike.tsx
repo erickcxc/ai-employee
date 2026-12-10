@@ -8,6 +8,7 @@ const describe = (e: Logged) => {
     case "tool_result": return { tone: e.ok ? "text-[var(--teal)]" : "text-red-300", text: `${e.name} ${e.ok ? "done" : "refused"}` };
     case "row_written": return { tone: "text-white", text: `Row ${e.action === "insert" ? "written" : "updated"}: ${e.table}` };
     case "guardrail": return { tone: "text-amber-200", text: `Guardrail: ${e.detail}` };
+    case "knowledge_lookup": return { tone: e.found ? "text-[var(--teal)]" : "text-amber-200", text: e.found ? `Knowledge (${e.mode}): ${e.sources.join(", ")}` : "Knowledge: nothing on file, take a message" };
   }
 };
 

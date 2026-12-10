@@ -24,8 +24,8 @@ describe("Mike's instructions", () => {
     expect(all).not.toMatch(/erick|paniagua/i);
   });
 
-  test("offer exactly the three server tools, each with a strict schema", () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(["check_openings", "book_slot", "finish_call"]);
+  test("offer exactly the four server tools, each with a strict schema", () => {
+    expect(TOOLS.map((t) => t.name)).toEqual(["check_openings", "search_knowledge", "book_slot", "finish_call"]);
     for (const t of TOOLS) expect(t.parameters.additionalProperties).toBe(false);
   });
 

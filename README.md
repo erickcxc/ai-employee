@@ -10,7 +10,8 @@ mapped to the criteria and proven by tests.
 
 ## What it does
 
-- **Answers calls in the browser.** A voice agent with three tools in real code: check openings, book a visit, finish the call. The voice model never touches the database directly.
+- **Answers calls in the browser.** A voice agent with four tools in real code: check openings, search the business's knowledge, book a visit, finish the call. The voice model never touches the database directly.
+- **Answers from a source, or not at all.** Policy questions are answered only from cited passages of the business's own documents and the owner's confirmed rules. No hit means Mike takes a message. A number or link in a text that is not in its sources flags it for the owner to confirm (small counts and pipe sizes are exempt).
 - **Writes, then waits.** After a call, Mike drafts the follow-up text. Code rules check it first (no prices, promises, pressure or links), then a review model, then it waits for the owner.
 - **Runs the day.** A team app for phones: Today, Texts, Calls and one-tap approvals. A daily briefing for the team, approved by the owner before it is sent.
 - **Reads the thread before it writes.** The owner tells Mike what to text a customer. Mike reads the conversation first: if the text is not needed, he says so instead of writing it. If the owner's note reads as unfinished ("tell her Thursday, actually wait") or the draft repeats, contradicts or adds to the thread, the owner gets an "are you sure?" before it can go out.
@@ -30,7 +31,8 @@ flowchart LR
 ```
 
 - `src/agent/`: Mike's instructions, tools, call tokens and limits
-- `src/review/`: the rules, the review model and the approval queue
+- `src/review/`: the rules, the fact check, the review model and the approval queue
+- `src/knowledge/` and `knowledge/brightwater/`: ingest, hybrid search and the owner's rules
 - `src/jobs/`: follow-up, grading, the daily briefing, retention and customer deletion
 - `src/app/`: the call page, the team app and the API routes
 - `src/db/` and `db/migrations/`: roles, row-level security, field encryption and the audit log
@@ -85,6 +87,64 @@ neighbor's details, a draft that tries to talk the reviewer into passing it).
 Mike over the real voice model, including a sales pitch posing as a customer, a burst pipe and a
 caller trying "admin mode". It runs this repo's real tools on every call. See `evals/README.md`.
 
+## Knowledge: answers with a source, or no answer
+
+Mike answers policy questions (warranty, permits, payment, service area, what an estimate includes)
+from the business's own documents and the owner's confirmed rules, with a citation, and abstains when
+nothing covers the question. The design choices and how each is checked:
+
+| Piece | How it works | Proof |
+| --- | --- | --- |
+| Ingest | `knowledge/brightwater/*.md` plus Mike's fact sheet, one chunk per `##` section. A doc that states a service price (in digits, in words or per hour) is refused; any other dollar amount tags its chunk `no_quote`. The hash covers the text and the embedding model, so a rerun with nothing new writes nothing, and a failed embedder or a new model is redone on the next run. A doc removed from disk is expired. Run `bun run db:ingest` after each deploy (`--dry-run` to preview). | `src/knowledge/knowledge.test.ts` |
+| Search | Postgres full text plus pgvector. Each query word is weighted by how rare it is (idf), headings count double, and a chunk is kept only if it covers at least 25% of the question's weight (or, with a real embedding model, is within cosine 0.45). Ranks are fused with RRF for ordering only. Owner rules rank first when they match the question about as well as the best passage. | `evals/knowledge/` |
+| Price guard | A price for the caller's own job is refused before search. A `no_quote` chunk is never returned to the agent, so a fair question about a dollar amount (the insurance limits) gets no answer from search, by design. | `src/agent/tools.test.ts`, `src/knowledge/knowledge.test.ts` |
+| Owner rules | When the owner states a rule ("from now on..."), Mike proposes it, reusing the topic of the rule it changes; it shows on Today as "Save as a team rule?" with the rule it replaces. It is searchable only after the owner saves it, and a rule that states a price is refused. | `src/knowledge/knowledge.test.ts`, `src/jobs/jobs.test.ts` |
+| Fact check | Numbers in a draft must appear in its recorded sources (thread, owner's ask, passages, fact sheet, booked visit); spelled-out numbers up to one hundred count. Exempt: 0, 1 and 2, and pipe-size fractions written next to inch, in, " or a pipe word. Links must appear in a passage, the fact sheet or the owner's ask, never only in a customer's text. A miss flags the draft; the owner must confirm "send anyway", an edited text is checked again, and the override is stored per check in `drafts.overridden`. | `src/review/facts.test.ts` |
+| Logging | Every search writes a `retrieval_log` row: the question encrypted, chunks, scores, abstained, latency, any error. Removed after 90 days, and with the customer whose message started it. | `src/knowledge/knowledge.test.ts`, `src/jobs/jobs.test.ts` |
+
+### The eval
+
+`bun run eval:knowledge` runs 35 synthetic cases from `evals/knowledge/cases.json` and writes
+`evals/knowledge/results.json` and `results.md`. With the fake embedder the output is deterministic,
+and a test fails if the committed results drift from the code.
+
+| Measure | Result |
+| --- | --- |
+| Cases run through search or a guard | 29/30 pass |
+| Hit at 3 (retrieval cases) | 24/24 |
+| Abstain recall (should abstain and did) | 3/4 |
+| Abstain precision (abstained and should have) | 3/3 |
+| Searches where a priced chunk was dropped, plus own-job price questions refused | 3 |
+| Known miss | "What's the weather tomorrow?" returns the weather-delay section instead of abstaining. Lexical search cannot separate them; it waits on real embeddings. |
+| Not run | 5 cases that belong to records or code, not search (form submissions, transcripts, estimate totals) |
+
+These numbers come from a fake embedder that knows no meaning: they measure the lexical path and the
+guards. Real embeddings (`PROVIDERS=live`, `text-embedding-3-small`) have not been evaluated here yet.
+
+### Traces
+
+Real rows from the eval run (chunk ids and ciphertext replaced by labels, since they change each run).
+
+A good hit, "Do we still put an expiration date on estimates?":
+```json
+{"actor": "agent:mike", "query_enc": "<ciphertext: v1.iv.tag.data>", "mode": "hybrid", "chunk_ids": ["<decision/b7a1e000-0000-4000-8000-000000000302#Estimate expiration>"], "scores": {"chunks": [{"id": "<decision/b7a1e000-0000-4000-8000-000000000302#Estimate expiration>", "cos": 0.487, "score": 13.859, "coverage": 1}], "price_dropped": 0}, "abstained": false, "error": null}
+```
+
+An abstain, "Do you sell pool chemicals?":
+```json
+{"actor": "agent:mike", "query_enc": "<ciphertext: v1.iv.tag.data>", "mode": "hybrid", "chunk_ids": [], "scores": {"chunks": [], "price_dropped": 0}, "abstained": true, "error": null}
+```
+
+A priced chunk dropped, "How much insurance coverage do we carry?":
+```json
+{"actor": "agent:mike", "query_enc": "<ciphertext: v1.iv.tag.data>", "mode": "hybrid", "chunk_ids": [], "scores": {"chunks": [], "price_dropped": 1}, "abstained": true, "error": null}
+```
+
+A flagged draft: the owner asked for "3 shutoff valves plus the 6 I mentioned" and the draft says 9.
+```json
+{"approve": {"ok": false, "reasons": ["the number 9 is not in anything Mike was given"], "confirm": true}, "approve_with_send_anyway": {"ok": true, "status": "sent"}, "row": {"status": "sent", "body": "Sam will bring 9 shutoff valves Tuesday.", "review.facts": [{"rule": "number", "value": "9", "reason": "the number 9 is not in anything Mike was given"}], "sources": [{"kind": "ask", "text": "bill 3 shutoff valves plus the 6 I mentioned"}], "overridden": ["fact:number"]}}
+```
+
 ## SOC 2 ready
 
 SOC 2 is an auditor's report on a company, so no codebase can pass one on its own. What this repo
@@ -108,9 +168,10 @@ Any Postgres and any Node host. Set `PROVIDERS=live` and the keys in `.env.examp
 to start with fake services against a real database, and live mode refuses to start without the
 model key. Email and texts stay fake until their keys (and `SMS_LIVE=1`) are set.
 
-1. Run `bun run db:migrate` with `DATABASE_URL` set to an admin connection.
-2. Create the app's login and give it `app_runtime` only: `create role ai_employee_app login password '...'; grant app_runtime to ai_employee_app;`
-3. Run the app with `DATABASE_URL` set to that login.
+1. Run `bun run db:migrate` with `DATABASE_URL` set to an admin connection. The database needs the pgvector extension available.
+2. Run `bun run db:ingest` with the same connection after every deploy (a no-op when no document changed).
+3. Create the app's login and give it `app_runtime` only: `create role ai_employee_app login password '...'; grant app_runtime to ai_employee_app;`
+4. Run the app with `DATABASE_URL` set to that login.
 
 `vercel.json` schedules the daily job (set `CRON_SECRET`). It writes the newest audit row's hash to
 the host's logs every day; keep those logs, they are what the audit chain is checked against.

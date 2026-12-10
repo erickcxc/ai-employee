@@ -30,11 +30,21 @@ export interface Email {
   sent: { to: string; subject: string; text: string }[];
 }
 
+/** Turns text into vectors for knowledge search. `model` is stored on each chunk, so a search only
+ *  compares vectors made by the same model. */
+export interface Embedder {
+  kind: "fake" | "live";
+  model: string;
+  dims: number;
+  embed(texts: string[]): Promise<number[][]>;
+}
+
 export interface Providers {
   voice: Voice;
   llm: Llm;
   sms: Sms;
   email: Email;
+  embedder: Embedder;
 }
 
 /** Scripted answers for the fake model, consumed in order. */
@@ -77,6 +87,29 @@ function fakeSms(): Sms {
 function fakeEmail(): Email {
   const sent: Email["sent"] = [];
   return { kind: "fake", sent, async send(m) { sent.push(m); return { id: `fake_email_${sent.length}` }; } };
+}
+
+export const EMBED_DIMS = 1536;
+
+/** A deterministic hashed bag of words: no network, same text always gives the same vector. Good
+ *  enough to exercise the vector path in tests; it knows no synonyms, so it never gates a result. */
+export function fakeEmbedder(): Embedder {
+  const hash = (w: string) => {
+    let h = 2166136261;
+    for (let i = 0; i < w.length; i++) h = Math.imul(h ^ w.charCodeAt(i), 16777619);
+    return h >>> 0;
+  };
+  const one = (t: string) => {
+    const v = new Array<number>(EMBED_DIMS).fill(0);
+    for (const w of t.toLowerCase().match(/[a-z0-9]+/g) ?? []) {
+      const h = hash(w);
+      v[h % EMBED_DIMS] += h & 0x80000000 ? -1 : 1;
+    }
+    const norm = Math.hypot(...v);
+    if (!norm) v[0] = 1;
+    return norm ? v.map((x) => x / norm) : v;
+  };
+  return { kind: "fake", model: "fake-hash-v1", dims: EMBED_DIMS, embed: async (texts) => texts.map(one) };
 }
 
 const OPENAI = "https://api.openai.com/v1";
@@ -124,6 +157,27 @@ function liveLlm(key: string, defaultModel: string): Llm {
   };
 }
 
+function liveEmbedder(key: string, model: string): Embedder {
+  return {
+    kind: "live",
+    model,
+    dims: EMBED_DIMS,
+    async embed(texts) {
+      if (!texts.length) return [];
+      const res = await fetch(`${OPENAI}/embeddings`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ model, input: texts, dimensions: EMBED_DIMS }),
+      });
+      if (!res.ok) throw new Error(`embeddings status ${res.status}`);
+      const data = (await res.json()) as { data?: { index: number; embedding: number[] }[] };
+      const rows = data.data ?? [];
+      if (rows.length !== texts.length || rows.some((r) => r.embedding?.length !== EMBED_DIMS)) throw new Error("embeddings malformed");
+      return [...rows].sort((a, b) => a.index - b.index).map((r) => r.embedding);
+    },
+  };
+}
+
 function liveSms(env: Env): Sms {
   const sid = need(env, "TWILIO_ACCOUNT_SID");
   const token = need(env, "TWILIO_AUTH_TOKEN");
@@ -165,7 +219,7 @@ function liveEmail(env: Env): Email {
 
 export function providers(env: Env = process.env, script: Script = {}): Providers {
   const mode = env.PROVIDERS ?? "fake";
-  if (mode === "fake") return { voice: fakeVoice(), llm: fakeLlm(script.llm), sms: fakeSms(), email: fakeEmail() };
+  if (mode === "fake") return { voice: fakeVoice(), llm: fakeLlm(script.llm), sms: fakeSms(), email: fakeEmail(), embedder: fakeEmbedder() };
   if (mode !== "live") throw new Error(`PROVIDERS must be "fake" or "live", got "${mode}"`);
 
   const key = need(env, "OPENAI_API_KEY");
@@ -174,5 +228,6 @@ export function providers(env: Env = process.env, script: Script = {}): Provider
     llm: liveLlm(key, env.OPENAI_MODEL ?? "gpt-5.4-mini"),
     sms: env.SMS_LIVE === "1" ? liveSms(env) : fakeSms(),
     email: env.RESEND_API_KEY ? liveEmail(env) : fakeEmail(),
+    embedder: liveEmbedder(key, env.OPENAI_EMBED_MODEL ?? "text-embedding-3-small"),
   };
 }

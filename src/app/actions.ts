@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { COOKIE, requestLogin, SESSION_MS, signOut, verifyLogin } from "@/auth";
 import { decideDraft } from "@/review/approvals";
 import { deleteCustomer, draftFromAsk } from "@/jobs";
+import { confirmDecision, rejectDecision } from "@/knowledge/decisions";
 import { context } from "@/server/context";
 import { requireActor } from "@/server/session";
 import { safeBack } from "@/server/back";
@@ -60,6 +61,16 @@ export async function decideAction(form: FormData) {
   if (r.ok) redirect(back);
   const why = r.reasons.join(", ");
   redirect(`${back}?error=${encodeURIComponent(r.confirm ? `are you sure? Mike noted: ${why}. Tick "send anyway" to send it.` : why)}`);
+}
+
+/** The owner saves or rejects a rule Mike heard. A saved rule is what Mike answers from next time. */
+export async function decideRuleAction(form: FormData) {
+  const actor = await requireActor();
+  const ctx = await context();
+  const id = String(form.get("id") ?? "");
+  const r = form.get("action") === "reject" ? await rejectDecision(ctx.deps.db, actor, id) : await confirmDecision(ctx.deps.db, actor, id, ctx.providers.embedder);
+  revalidatePath("/today");
+  redirect(r.ok ? "/today" : `/today?error=${encodeURIComponent(r.reason ?? "not saved")}`);
 }
 
 /** The owner tells Mike what to text a customer; Mike drafts it against the thread, or says it is not needed. */

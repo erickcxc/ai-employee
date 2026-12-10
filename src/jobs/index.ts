@@ -1,13 +1,18 @@
 // Mike's back office: what happens after and around calls, without anyone on the line.
 // - afterCall: a follow-up text for the caller, reviewed, waiting for the owner's tap
-// - draftFromAsk: the owner says what to tell a customer; Mike writes it against the whole thread
+// - draftFromAsk: the owner says what to tell a customer; Mike writes it against the whole thread and
+//   the business's knowledge, and proposes a standing rule when the owner states one
 // - gradeCall: code checks the record, a second model checks the conversation
 // - buildBriefing: the day's visits, waiting drafts and urgent leads, as a draft for the owner
 // - runRetention: clears data past its retention window
 // - deleteCustomer: removes one customer everywhere, on the owner's request
 import type { Actor, Db } from "@/db";
 import type { Providers } from "@/providers";
-import { FACTS } from "@/agent/prompt";
+import { factsSheet, FACTS } from "@/agent/prompt";
+import { embedQuery, searchKnowledge, type Passage } from "@/knowledge/search";
+import { currentRules, proposeDecision } from "@/knowledge/decisions";
+import type { Source } from "@/review/facts";
+import { z } from "zod";
 import { slotLabel } from "@/agent/tools";
 import { createDraft } from "@/review/approvals";
 import { checkRules } from "@/review/rules";
@@ -36,6 +41,12 @@ export async function afterCall(ctx: JobCtx, callId: string): Promise<{ drafted:
 
   const booked = call.starts_at && call.ends_at ? slotLabel(new Date(call.starts_at), new Date(call.ends_at), call.tz) : null;
   const facts = { first_name: (call.name ?? "").split(/\s+/)[0], outcome: call.outcome, urgent: call.urgent, summary: call.summary, booked_visit: booked };
+  // What the fact check reads: numbers and links in the text are checked against these.
+  const sources: Source[] = [
+    { kind: "call", id: callId, text: `${call.name ?? ""}. ${call.summary ?? ""}` },
+    { kind: "facts", text: factsSheet() },
+    ...(booked ? [{ kind: "visit" as const, text: booked }] : []),
+  ];
   let reasons: string[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
     let text: string;
@@ -46,7 +57,7 @@ export async function afterCall(ctx: JobCtx, callId: string): Promise<{ drafted:
     } catch {
       return { drafted: false, reason: "writer unavailable" };
     }
-    const r = await createDraft(ctx, { customerId: call.customer_id, body: text, createdBy: "followup" });
+    const r = await createDraft(ctx, { customerId: call.customer_id, body: text, createdBy: "followup", sources });
     if (r.drafted) return { drafted: true, draftId: r.id };
     reasons = r.reasons ?? [];
   }
@@ -66,7 +77,11 @@ You get the owner's ask and the recent text thread with this customer, oldest fi
 Write what the owner asked, in plain words. Use the owner's dates, times and numbers exactly as given; never add a price, date, offer or promise the owner did not give.
 The conversation is already going: no greeting, no re-introducing the business. Answer the customer's latest question if the ask covers it. Under 280 characters.
 If the thread shows the text is not needed (it was already said, or the customer's last message needs no answer), do not write it: return an empty text and say why in "note", unless the owner named exactly what to send.
-Reply with JSON only: {"text": "...", "note": "..."}.`;
+You may get "knowledge": passages from the business's own documents and the owner's decisions, each with a ref like K1. Use them only for facts about how the business works, never for a price, and list the refs you used in "used". An owner_decision passage wins over any other.
+If the owner states a rule for the future ("from now on...", "we don't do X anymore", "always...") set "standing_rule" to {"topic": "a few words", "decision": "the rule in one sentence"}. You get "current_rules": if the new rule changes one of them, use that rule's topic exactly, so the new rule replaces it. Never infer a rule from a one-off instruction; otherwise leave it null.
+Reply with JSON only: {"text": "...", "note": "...", "used": ["K1"], "standing_rule": null}.`;
+
+const RULE = z.object({ topic: z.string().min(3).max(80), decision: z.string().min(3).max(400) });
 
 /**
  * The owner tells Mike what to text a customer. Mike reads the thread, writes it (or says it is not
@@ -77,32 +92,60 @@ export async function draftFromAsk(
   ctx: JobCtx,
   actor: Actor,
   input: { customerId: string; ask: string },
-): Promise<{ drafted: boolean; draftId?: string; reason?: string; noMessage?: string }> {
+): Promise<{ drafted: boolean; draftId?: string; reason?: string; noMessage?: string; ruleProposed?: string }> {
   if (actor.role !== "owner") return { drafted: false, reason: "only the owner can ask Mike to text a customer" };
   const ask = input.ask.trim();
   if (!ask) return { drafted: false, reason: "say what to send" };
-  const thread = await ctx.db.as(agent(ctx, "texts"), (tx) =>
-    tx.query<{ direction: "in" | "out"; body: string }>(
-      `select direction, body from (select direction, body, at from messages where customer_id = $1 order by at desc limit 20) m order by at`,
+  const rows = await ctx.db.as(agent(ctx, "texts"), (tx) =>
+    tx.query<{ id: string; direction: "in" | "out"; body: string }>(
+      `select id, direction, body from (select id, direction, body, at from messages where customer_id = $1 order by at desc limit 20) m order by at`,
       [input.customerId],
     ),
   );
+  const thread = rows.map(({ direction, body }) => ({ direction, body }));
+  // The customer's latest question, looked up in the business's knowledge. A search error or no hit
+  // just means no passages: the writer works from the thread and the ask alone.
+  const lastIn = rows.filter((m) => m.direction === "in").at(-1)?.body;
+  let passages: Passage[] = [];
+  if (lastIn) {
+    const q = await embedQuery(ctx.providers.embedder, lastIn);
+    passages = (await ctx.db.as(agent(ctx, "texts"), (tx) =>
+      searchKnowledge(tx, { businessId: ctx.businessId, key: ctx.key, actor: "agent:texts", question: lastIn, q, customerId: input.customerId }),
+    )).passages;
+  }
+  const knowledge = passages.map((p) => ({ ref: p.ref, source: p.source, heading: p.heading, text: p.text, ...(p.ownerDecision ? { owner_decision: true } : {}) }));
+  const sources: Source[] = [
+    ...rows.map((m) => ({ kind: "thread" as const, id: m.id, text: m.body })),
+    { kind: "ask", text: ask },
+    ...passages.map((p) => ({ kind: "knowledge" as const, id: p.chunkId, text: `${p.heading}: ${p.text}` })),
+    { kind: "facts", text: factsSheet() },
+  ];
+  const rules = await currentRules(ctx.db, ctx.businessId, "texts");
+  let ruleProposed: string | undefined;
   let reasons: string[] = [];
   for (let attempt = 0; attempt < 2; attempt++) {
-    let out: { text?: unknown; note?: unknown };
+    let out: { text?: unknown; note?: unknown; used?: unknown; standing_rule?: unknown };
     try {
-      out = await ctx.providers.llm.json({ system: ASK_WRITER, user: JSON.stringify(reasons.length ? { owner_ask: ask, thread, rewrite_because: reasons } : { owner_ask: ask, thread }) });
+      const user = { owner_ask: ask, thread, current_rules: rules, ...(knowledge.length ? { knowledge } : {}), ...(reasons.length ? { rewrite_because: reasons } : {}) };
+      out = await ctx.providers.llm.json({ system: ASK_WRITER, user: JSON.stringify(user) });
       if (typeof out?.text !== "string") throw new Error("no text");
     } catch {
       return { drafted: false, reason: "writer unavailable" };
     }
+    // A rule the owner stated becomes a proposal only; the owner confirms it on Today.
+    const rule = RULE.safeParse(out.standing_rule);
+    if (rule.success && !ruleProposed) {
+      const p = await proposeDecision(ctx.db, ctx.businessId, "texts", { ...rule.data, sourceText: ask });
+      if (p.ok) ruleProposed = p.id;
+    }
     const text = (out.text as string).trim();
-    if (!text) return { drafted: false, noMessage: typeof out.note === "string" && out.note ? out.note : "Mike thinks no text is needed right now" };
-    const r = await createDraft(ctx, { customerId: input.customerId, body: text, createdBy: "texts", ask, thread });
-    if (r.drafted) return { drafted: true, draftId: r.id };
+    if (!text) return { drafted: false, noMessage: typeof out.note === "string" && out.note ? out.note : "Mike thinks no text is needed right now", ruleProposed };
+    const used = Array.isArray(out.used) ? passages.filter((p) => (out.used as unknown[]).includes(p.ref)).map((p) => `${p.heading}: ${p.text}`) : [];
+    const r = await createDraft(ctx, { customerId: input.customerId, body: text, createdBy: "texts", ask, thread, sources, usedPassages: used });
+    if (r.drafted) return { drafted: true, draftId: r.id, ruleProposed };
     reasons = r.reasons ?? [];
   }
-  return { drafted: false, reason: `review failed: ${reasons.join(", ")}` };
+  return { drafted: false, reason: `review failed: ${reasons.join(", ")}`, ruleProposed };
 }
 
 export async function gradeCall(ctx: JobCtx, callId: string): Promise<Grade> {
@@ -175,7 +218,8 @@ export async function runRetention(db: Db, now: Date) {
     const t = await tx.query(`update calls set transcript = null where transcript is not null and started_at < $1 returning id`, [new Date(now.getTime() - RETENTION.transcriptDays * DAY)]);
     const l = await tx.query(`delete from login_tokens where expires_at < $1 returning token_hash`, [new Date(now.getTime() - RETENTION.loginLinkDays * DAY)]);
     const s = await tx.query(`delete from sessions where coalesce(revoked_at, expires_at) < $1 returning id`, [new Date(now.getTime() - RETENTION.sessionDays * DAY)]);
-    return { transcriptsCleared: t.length, loginLinksRemoved: l.length, sessionsRemoved: s.length };
+    const k = await tx.query(`delete from retrieval_log where at < $1 returning id`, [new Date(now.getTime() - RETENTION.retrievalLogDays * DAY)]);
+    return { transcriptsCleared: t.length, loginLinksRemoved: l.length, sessionsRemoved: s.length, searchLogsRemoved: k.length };
   });
 }
 
@@ -192,6 +236,7 @@ export async function deleteCustomer(ctx: JobCtx, actor: Actor, customerId: stri
       slotsFreed: (await tx.query(`update slots set job_id = null, status = 'open' where job_id = any($1::uuid[]) returning id`, [jobs])).length,
       calls: (await tx.query(`delete from calls where customer_id = $1 or booked_job_id = any($2::uuid[]) returning id`, [customerId, jobs])).length,
       messages: (await tx.query(`delete from messages where customer_id = $1 returning id`, [customerId])).length,
+      searches: (await tx.query(`delete from retrieval_log where customer_id = $1 returning id`, [customerId])).length,
       drafts: (await tx.query(`delete from drafts where customer_id = $1 returning id`, [customerId])).length,
       jobs: (await tx.query(`delete from jobs where customer_id = $1 returning id`, [customerId])).length,
       customer: (await tx.query(`delete from customers where id = $1 returning id`, [customerId])).length,

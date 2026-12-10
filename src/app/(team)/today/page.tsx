@@ -1,4 +1,4 @@
-import { Card, DraftCard, ErrorNote } from "@/components/ui";
+import { Card, DraftCard, ErrorNote, RuleCard } from "@/components/ui";
 import { context } from "@/server/context";
 import { requireActor } from "@/server/session";
 import { today } from "@/team/queries";
@@ -13,9 +13,12 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
     <main className="grid gap-4">
       <h1 className="text-[28px] font-semibold">Today</h1>
       <ErrorNote error={error} />
-      <Card title="Waiting on you" tone={t.waiting.length ? "wait" : undefined}>
-        {t.waiting.length ? (
-          <div className="grid gap-3">{t.waiting.map((d) => <DraftCard key={d.id} draft={d} canApprove={actor.role === "owner"} back="/today" />)}</div>
+      <Card title="Waiting on you" tone={t.waiting.length || t.rules.length ? "wait" : undefined}>
+        {t.waiting.length || t.rules.length ? (
+          <div className="grid gap-3">
+            {t.waiting.map((d) => <DraftCard key={d.id} draft={d} canApprove={actor.role === "owner"} back="/today" />)}
+            {t.rules.map((r) => <RuleCard key={r.id} rule={r} canApprove={actor.role === "owner"} />)}
+          </div>
         ) : (
           <p className="text-[15px] text-[var(--muted)]">Nothing waiting. Mike will put drafts here.</p>
         )}
