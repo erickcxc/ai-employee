@@ -157,7 +157,7 @@ function liveLlm(key: string, defaultModel: string): Llm {
   };
 }
 
-function liveEmbedder(key: string, model: string): Embedder {
+export function liveEmbedder(key: string, model: string): Embedder {
   return {
     kind: "live",
     model,

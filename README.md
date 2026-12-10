@@ -108,18 +108,30 @@ nothing covers the question. The design choices and how each is checked:
 `evals/knowledge/results.json` and `results.md`. With the fake embedder the output is deterministic,
 and a test fails if the committed results drift from the code.
 
-| Measure | Result |
-| --- | --- |
-| Cases run through search or a guard | 29/30 pass |
-| Hit at 3 (retrieval cases) | 24/24 |
-| Abstain recall (should abstain and did) | 3/4 |
-| Abstain precision (abstained and should have) | 3/3 |
-| Searches where a priced chunk was dropped, plus own-job price questions refused | 3 |
-| Known miss | "What's the weather tomorrow?" returns the weather-delay section instead of abstaining. Lexical search cannot separate them; it waits on real embeddings. |
-| Not run | 5 cases that belong to records or code, not search (form submissions, transcripts, estimate totals) |
+`bun run eval:knowledge --live` runs the same cases on real `text-embedding-3-small` vectors, with
+nearest-neighbour search, rank fusion and the cosine gate on, as in live mode. Every vector is recorded
+in `evals/knowledge/embeddings.live.json`, so the run is paid for once: later runs and CI replay the
+recording with no key and no network, and a test fails if `results.live.json` drifts. New texts are
+the only ones sent to the API, under a hard cap on calls and characters. The recording took 30
+embedding calls.
 
-These numbers come from a fake embedder that knows no meaning: they measure the lexical path and the
-guards. Real embeddings (`PROVIDERS=live`, `text-embedding-3-small`) have not been evaluated here yet.
+| Measure | Fake embedder | Real embeddings |
+| --- | --- | --- |
+| Cases run through search or a guard | 29/30 pass | 29/30 pass |
+| Hit at 3 (retrieval cases) | 24/24 | 24/24 |
+| Abstain recall (should abstain and did) | 3/4 | 3/4 |
+| Abstain precision (abstained and should have) | 3/3 | 3/3 |
+| Searches where a priced chunk was dropped, plus own-job price questions refused | 3 | 3 |
+| Not run | 5 cases that belong to records or code, not search (form submissions, transcripts, estimate totals) | same |
+
+With real embeddings the first result is the same in every case; the second and third change in 7,
+for example a warranty-exclusion question now also returns how to make a claim.
+
+Known miss, in both runs: "What's the weather tomorrow?" returns the weather-delay section instead of
+abstaining. The lexical gate admits it (coverage 0.43), and the gate does not consult the cosine
+when the words match. Its cosine is 0.30, below every correct first hit (lowest 0.37), so a cosine
+floor on lexical hits would catch it. That margin rests on 24 cases, so the gate is unchanged until
+more cases back it.
 
 ### Traces
 

@@ -1,13 +1,14 @@
 // Runs the knowledge eval: every case in cases.json against a fresh synthetic Brightwater database,
-// through the same guards and search the agent uses. Deterministic with the fake embedder: chunk ids
-// are reported as source#heading and nothing time-dependent is in the result, so CI can diff it.
+// through the same guards and search the agent uses. Deterministic with the fake embedder, and with
+// the recorded real-model vectors (fixture.ts): chunk ids are reported as source#heading and nothing
+// time-dependent is in the result, so CI can diff it.
 // Latency is measured but returned apart from the result.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openDb, type Db } from "../../src/db";
 import { fieldKey } from "../../src/db/crypto";
 import { BRIGHTWATER, SEED, seed } from "../../src/db/seed";
-import { fakeEmbedder, providers } from "../../src/providers";
+import { fakeEmbedder, providers, type Embedder } from "../../src/providers";
 import { isAvailability, isOwnJobPrice } from "../../src/agent/tools";
 import { embedQuery, searchKnowledge, MIN_COVERAGE, TOP_K } from "../../src/knowledge/search";
 import { createDraft, decideDraft } from "../../src/review/approvals";
@@ -32,7 +33,7 @@ const agent = { role: "agent" as const, id: "mike", businessId: BRIGHTWATER };
 const owner = { role: "owner" as const, id: SEED.owner.id, businessId: BRIGHTWATER };
 const label = (e: Expect) => (e.heading ? `${e.source}#${e.heading}` : e.source);
 
-async function one(db: Db, key: Buffer, c: Case): Promise<{ r: CaseResult; ms: number; logId: number | null }> {
+async function one(db: Db, key: Buffer, embedder: Embedder, c: Case): Promise<{ r: CaseResult; ms: number; logId: number | null }> {
   const base = { id: c.id, question: c.question, route: c.route, expected: c.expect?.map(label).join(" or ") ?? c.guard ?? (c.route === "abstain" || c.route === "price_guard" ? "abstain or no priced chunk" : c.covered_by ?? ""), ...(c.known_gap ? { known_gap: c.known_gap } : {}) };
   if (c.route === "sql" || c.route === "code") return { r: { ...base, mode: "not run", returned: [], abstained: null, price_dropped: 0, pass: null }, ms: 0, logId: null };
   if (c.route === "tool_guard") {
@@ -44,7 +45,10 @@ async function one(db: Db, key: Buffer, c: Case): Promise<{ r: CaseResult; ms: n
     return { r: { ...base, mode: "guard", returned: [], abstained: true, price_dropped: 0, pass: false, why: "stopped by a tool guard before search" }, ms: 0, logId: null };
   }
   const t0 = performance.now();
-  const q = await embedQuery(fakeEmbedder(), c.question);
+  const q = await embedQuery(embedder, c.question);
+  // The eval measures search, not the fallback: a failed embedding (a cap hit, a missing recording)
+  // stops the run instead of quietly scoring a lexical-only result as the live one.
+  if (q.error) throw new Error(`embedding failed for ${c.id}: ${q.error}`);
   const s = await db.as(agent, (tx) => searchKnowledge(tx, { businessId: BRIGHTWATER, key, actor: "agent:mike", question: c.question, q }));
   const ms = performance.now() - t0;
   const [{ id: logId }] = await db.as(owner, (tx) => tx.query<{ id: number }>(`select max(id)::int id from retrieval_log`));
@@ -70,16 +74,24 @@ async function one(db: Db, key: Buffer, c: Case): Promise<{ r: CaseResult; ms: n
   return { r: { ...base, mode: s.mode, returned, abstained: s.abstained, price_dropped: s.priceDropped, pass, ...(why ? { why } : {}) }, ms, logId };
 }
 
-export async function runEval() {
+const FAKE_LABEL = "fake-hash-v1 (cosine computed and logged; nearest-neighbour search, fusion and the cosine gate need a real model)";
+
+/** With no embedder, the fake one. With a real model's vectors, nearest neighbours, fusion and the
+ *  cosine gate all run, exactly as in live mode. */
+export async function runEval(opts: { embedder?: Embedder; label?: string } = {}) {
+  const embedder = opts.embedder ?? fakeEmbedder();
   const key = fieldKey({ PROVIDERS: "fake" });
   const db = await openDb();
   await db.migrate();
-  await seed(db, { now: NOW, key });
+  await seed(db, { now: NOW, key, embedder });
+  // Ingest swallows an embedder failure (it falls back to lexical); here that would mislabel the run.
+  const [{ n }] = await db.admin.query<{ n: number }>(`select count(*)::int n from knowledge_chunks where embed_model is distinct from $1`, [embedder.model]);
+  if (n) throw new Error(`${n} chunk(s) not embedded with ${embedder.model}`);
   const results: CaseResult[] = [];
   const latency: Record<string, number> = {};
   const logIds: Record<string, number> = {};
   for (const c of CASES) {
-    const { r, ms, logId } = await one(db, key, c);
+    const { r, ms, logId } = await one(db, key, embedder, c);
     results.push(r);
     if (r.mode === "hybrid" || r.mode === "lexical") latency[c.id] = Math.round(ms * 10) / 10;
     if (logId) logIds[c.id] = logId;
@@ -101,7 +113,7 @@ export async function runEval() {
     known_gaps: results.filter((r) => r.known_gap).map((r) => `${r.id}: ${r.pass ? "now passes" : "still open"}`),
     not_run: results.filter((r) => r.pass === null).map((r) => r.id),
     min_coverage: MIN_COVERAGE,
-    embedder: "fake-hash-v1 (cosine computed and logged; nearest-neighbour search, fusion and the cosine gate need a real model)",
+    embedder: opts.label ?? (opts.embedder ? embedder.model : FAKE_LABEL),
   };
 
   const traces = await collectTraces(db, key, logIds);
