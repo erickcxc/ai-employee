@@ -2,7 +2,8 @@
 import type { runEval } from "./run";
 
 type Out = Omit<Awaited<ReturnType<typeof runEval>>, "latency">;
-const cell = (s: string) => s.replace(/\|/g, "\\|");
+// Markdown table cell: backslashes first, then pipes, and no line breaks.
+const cell = (s: string) => s.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 
 export function renderMarkdown({ results, totals, traces }: Out): string {
   const lines = [
