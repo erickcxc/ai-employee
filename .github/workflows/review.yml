@@ -3,10 +3,13 @@ name: review
 # Claude cannot approve or merge; CI and this review are both required checks on main.
 #
 # Locked down so a leaked workflow or a hostile pull request can't misuse it:
-# - pull_request_target: the workflow always runs from main's copy, so a pull request cannot edit
-#   its own reviewer. It never checks out pull request code; it only reads the diff as text.
 # - Only branches in this repo (pushed by people with write access, or Dependabot) are reviewed.
-#   A fork's pull request fails the check without sending anything to the API.
+#   GitHub never gives secrets to a fork's pull request; the check fails for forks without
+#   calling the API. It never checks out pull request code; it only reads the diff as text.
+# - Limit: a pull request runs its own copy of this file, so someone with write access could
+#   weaken it in that pull request. A change to this file must say so in the description, and the
+#   review of that change is read before merge. (pull_request_target would run main's copy, but
+#   GitHub blocks it on public repositories by default and we keep that default.)
 # - No comment triggers: "@claude" in an issue or comment does nothing.
 # - No agent and no tools: one Messages API call that gets the diff as text and returns text.
 #   Instructions hidden in a diff can't make it run commands, edit files or call anything.
@@ -14,7 +17,7 @@ name: review
 #   pull request. Each run is capped at 10 minutes, a new push cancels the run in progress, and
 #   spend is capped by the API organization's limit.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
