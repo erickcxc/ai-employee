@@ -1,17 +1,20 @@
 name: review
-# An independent Claude review on every pull request, posted as one comment (SOC 2 CC8.1).
+# An independent Claude review on every pull request, posted as a comment (SOC 2 CC8.1).
 # Claude cannot approve or merge; CI and this review are both required checks on main.
 #
 # Locked down so a leaked workflow or a hostile pull request can't misuse it:
-# - Runs only for pull requests opened by the maintainer, from branches in this repo. Forks never
-#   get the secret, and nobody else's pull request can start a run.
+# - pull_request_target: the workflow always runs from main's copy, so a pull request cannot edit
+#   its own reviewer. It never checks out pull request code; it only reads the diff as text.
+# - Only branches in this repo (pushed by people with write access, or Dependabot) are reviewed.
+#   A fork's pull request fails the check without sending anything to the API.
 # - No comment triggers: "@claude" in an issue or comment does nothing.
 # - No agent and no tools: one Messages API call that gets the diff as text and returns text.
 #   Instructions hidden in a diff can't make it run commands, edit files or call anything.
-# - The diff sent is capped at 300,000 characters and each run at 10 minutes, and a new push
-#   cancels the run in progress. Spend is also capped by the API organization's limit.
+# - A diff over 300,000 bytes is not reviewed in part: the check fails and asks for a smaller
+#   pull request. Each run is capped at 10 minutes, a new push cancels the run in progress, and
+#   spend is capped by the API organization's limit.
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
@@ -21,16 +24,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   claude:
-    if: >-
-      github.event.pull_request.user.login == 'erickcxc' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      !github.event.pull_request.draft
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       REPO: ${{ github.repository }}
       PR: ${{ github.event.pull_request.number }}
+      HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       MAX_DIFF: "300000"
     steps:
       - name: Review the diff
@@ -38,12 +39,15 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           set -euo pipefail
-          gh pr diff "$PR" -R "$REPO" > diff.txt
-          size=$(wc -c < diff.txt)
-          note=""
-          if [ "$size" -gt "$MAX_DIFF" ]; then
-            head -c "$MAX_DIFF" diff.txt > diff.cut && mv diff.cut diff.txt
-            note="Only the first $MAX_DIFF of $size characters of the diff were reviewed."
+          if [ "$HEAD_REPO" != "$REPO" ]; then
+            echo "::error::Pull requests from forks are not reviewed automatically. A maintainer must re-open the change from a branch in this repo."
+            exit 1
+          fi
+          if ! gh pr diff "$PR" -R "$REPO" > diff.txt || [ "$(wc -c < diff.txt)" -gt "$MAX_DIFF" ]; then
+            msg="This diff is too large to review in one pass (limit $MAX_DIFF bytes). Split it into smaller pull requests; nothing was reviewed."
+            gh pr comment "$PR" -R "$REPO" --body "### Claude review"$'\n\n'"$msg"
+            echo "::error::$msg"
+            exit 1
           fi
           gh pr view "$PR" -R "$REPO" --json title,body -q '"Title: \(.title)\n\n\(.body)"' > pr.txt
 
@@ -76,11 +80,10 @@ jobs:
             else
               jq -r '[.content[] | select(.type == "text") | .text] | join("\n")' res.json
             fi
-            if [ -n "$note" ]; then echo; echo "_${note}_"; fi
             echo
             echo "<sub>$(jq -r '.model + ", " + (.usage.input_tokens|tostring) + " in / " + (.usage.output_tokens|tostring) + " out tokens"' res.json). Comments only: Claude cannot approve or merge.</sub>"
           } > review.md
-          gh pr comment "$PR" -R "$REPO" --body-file review.md --edit-last --create-if-none
+          gh pr comment "$PR" -R "$REPO" --body-file review.md
           if [ "$stop" = "refusal" ] || [ "$stop" = "max_tokens" ]; then
             echo "::error::review ended with stop_reason $stop"
             exit 1
