@@ -1,11 +1,11 @@
 name: review
-# An independent Claude review on every pull request, posted as a comment (SOC 2 CC8.1).
+# An independent Claude review on every pull request, posted as a comment, and always in the run summary (SOC 2 CC8.1).
 # Claude cannot approve or merge; CI and this review are both required checks on main.
 #
 # What is enforced:
 # - The API key is a repository secret. GitHub never gives it to a fork's pull request, and forks
-#   fail this job before any API call. Outside contributors' workflow runs need a maintainer's
-#   approval in the Actions settings before they run at all.
+#   fail this job before any API call. The repo's Actions setting requires a maintainer's approval
+#   before any outside contributor's workflow runs, so a fork cannot run an edited copy unseen.
 # - No comment triggers: "@claude" in an issue or comment does nothing.
 # - No agent and no tools: one Messages API call that gets the diff as text and returns text.
 #   Instructions hidden in a diff can't make it run commands, edit files or call anything.
@@ -36,6 +36,7 @@ jobs:
       PR: ${{ github.event.pull_request.number }}
       HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       MAX_DIFF: "300000"
+      ACTOR: ${{ github.actor }}
     steps:
       - name: Review the diff
         env:
@@ -86,8 +87,12 @@ jobs:
             echo
             echo "<sub>$(jq -r '.model + ", " + (.usage.input_tokens|tostring) + " in / " + (.usage.output_tokens|tostring) + " out tokens"' res.json). Comments only: Claude cannot approve or merge.</sub>"
           } > review.md
-          gh pr comment "$PR" -R "$REPO" --body-file review.md || { echo "::warning::could not comment (read-only token, e.g. Dependabot); review is in the run summary"; }
           cat review.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ACTOR" = "dependabot[bot]" ]; then
+            gh pr comment "$PR" -R "$REPO" --body-file review.md || echo "::warning::Dependabot token is read-only; the review is in the run summary"
+          else
+            gh pr comment "$PR" -R "$REPO" --body-file review.md
+          fi
           if [ "$stop" = "refusal" ] || [ "$stop" = "max_tokens" ]; then
             echo "::error::review ended with stop_reason $stop"
             exit 1
