@@ -5,7 +5,7 @@ the morning briefing, and nothing reaches a customer until the owner taps approv
 
 This is the infrastructure behind an AI employee running in production at owner-operated home
 services businesses, rebuilt on a synthetic sample business, **Brightwater Plumbing**, so anyone can
-read it, run it and build on it. It is SOC 2 ready: the controls an audit looks for are built in,
+read it, run it and build on it. It is built to SOC 2 controls: what an audit looks for is in the code,
 mapped to the criteria and proven by tests.
 
 ## What it does
@@ -37,7 +37,7 @@ flowchart LR
 - `src/app/`: the call page, the team app and the API routes
 - `src/db/` and `db/migrations/`: roles, row-level security, field encryption and the audit log
 - `src/providers/`: voice, language model, SMS and email behind one interface, with fakes for tests
-- `docs/compliance/`: the SOC 2 readiness pack
+- `docs/compliance/`: the SOC 2 controls map, policies and templates
 
 ## The harness
 
@@ -157,7 +157,7 @@ A flagged draft: the owner asked for "3 shutoff valves plus the 6 I mentioned" a
 {"approve": {"ok": false, "reasons": ["the number 9 is not in anything Mike was given"], "confirm": true}, "approve_with_send_anyway": {"ok": true, "status": "sent"}, "row": {"status": "sent", "body": "Sam will bring 9 shutoff valves Tuesday.", "review.facts": [{"rule": "number", "value": "9", "reason": "the number 9 is not in anything Mike was given"}], "sources": [{"kind": "ask", "text": "bill 3 shutoff valves plus the 6 I mentioned"}], "overridden": ["fact:number"]}}
 ```
 
-## SOC 2 ready
+## Built to SOC 2 controls
 
 SOC 2 is an auditor's report on a company, so no codebase can pass one on its own. What this repo
 gives a company is the technical controls built in and the evidence to show them:

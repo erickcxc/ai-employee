@@ -2,7 +2,7 @@
   "name": "ai-employee",
   "version": "0.1.0",
   "private": true,
-  "description": "An open-source AI employee: a voice agent with real tools, a review agent, a tap-to-approve team app and SOC 2 ready controls, on a synthetic sample business.",
+  "description": "An open-source AI employee: a voice agent with real tools, a review agent, a tap-to-approve team app and controls built to SOC 2, on a synthetic sample business.",
   "license": "MIT",
   "type": "module",
   "scripts": {

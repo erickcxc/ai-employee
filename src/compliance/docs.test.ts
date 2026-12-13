@@ -70,8 +70,10 @@ describe("the compliance docs", () => {
     expect(inventory).toContain(`${RETENTION.sessionDays} days`);
   });
 
-  test("never claim SOC 2 compliance or certification: a repo cannot have either", () => {
-    const claims = allDocs().filter((d) => /SOC ?2[- ](compliant|certified|compliance certified)/i.test(read(d)));
+  test("never claim SOC 2 compliance, certification or readiness: a repo cannot have any of them", () => {
+    const claims = [...allDocs(), "README.md"].filter((d) =>
+      /SOC ?2[- ](compliant|certified|compliance certified|ready|readiness)/i.test(read(d)),
+    );
     expect(claims).toEqual([]);
   });
 });
