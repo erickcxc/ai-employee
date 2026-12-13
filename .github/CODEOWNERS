@@ -1,4 +1,5 @@
-# Every change needs a review from a code owner (SOC 2 CC8.1: change management).
+# Code owners (SOC 2 CC8.1: change management). Every change goes through a pull request with green
+# CI and an independent Claude review (.github/workflows/review.yml) before a code owner merges it.
 *                       @erickcxc
 /src/agent/             @erickcxc
 /db/migrations/         @erickcxc

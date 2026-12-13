@@ -74,7 +74,7 @@ In scope: **Security** (common criteria CC1 to CC9), **Availability** (A1.2, A1.
 
 | Criterion | Control | Owner | Where | Proof |
 |---|---|---|---|---|
-| CC8.1 | Every change needs a code owner's review | Code + Company | `.github/CODEOWNERS` | Branch protection on `main` (see `docs/compliance/policies/change-management.md`) |
+| CC8.1 | Every change is reviewed before merge: an independent Claude review on each pull request, and a code owner's approval once there are two maintainers | Code + Company | `.github/workflows/review.yml`, `.github/CODEOWNERS` | Required check `claude` and branch protection on `main` (see `docs/compliance/policies/change-management.md`) |
 | CC8.1 | Every change passes types, lint, tests and a build before merge | Code | `.github/workflows/ci.yml` | CI job `check` |
 | CC8.1 | Pull requests state what changed, why, and how it was tested | Code | `.github/pull_request_template.md` | Each merged pull request |
 | CC8.1 | Database changes are versioned migrations, applied once | Code | `src/db/index.ts` | `src/db/db.test.ts` "a second run applies nothing" |
