@@ -25,6 +25,14 @@ const TEST_REF = /`([\w./-]+\.test\.ts)` "([^"]+)"/g;
 // A file is cited as `src/...`, `db/...`, `.github/...` and so on.
 const FILE_REF = /`((?:src|db|docs|scripts|evals|\.github)\/[\w./[\]()-]+|[A-Z]+\.md|\.env\.example|next\.config\.ts|vercel\.json)`/g;
 
+// A claim of SOC 2 compliance, certification or readiness, in any of the usual phrasings:
+// "SOC 2 [Type II] [audit-]ready", "SOC 2 compliance certified", "ready for SOC 2" and the like.
+const CLAIM_WORD = "(?:compliant|compliance(?:[\\s-]+certified)?|certified|certification|ready|readiness)";
+const SOC2_CLAIM = new RegExp(
+  `SOC ?2(?:\\s+Type\\s+(?:I{1,2}|[12]))?[\\s-]+(?:audit[\\s-]+)?${CLAIM_WORD}\\b|\\b${CLAIM_WORD}\\s+(?:for\\s+)?(?:a\\s+)?SOC ?2`,
+  "i",
+);
+
 describe("the compliance docs", () => {
   test("exist: the README, controls matrix, data inventory, subprocessors, risk register, restore runbook and policies", () => {
     for (const f of ["README.md", "controls.md", "data-inventory.md", "subprocessors.md", "risks.md", "backup-restore.md"]) {
@@ -70,8 +78,20 @@ describe("the compliance docs", () => {
     expect(inventory).toContain(`${RETENTION.sessionDays} days`);
   });
 
-  test("never claim SOC 2 compliance or certification: a repo cannot have either", () => {
-    const claims = allDocs().filter((d) => /SOC ?2[- ](compliant|certified|compliance certified)/i.test(read(d)));
+  test("never claim SOC 2 compliance, certification or readiness: a repo cannot have any of them", () => {
+    // Scanned: the compliance docs, the root README, the package description and the app's own copy
+    // under src/app. Other source files are not scanned.
+    const app = readdirSync("src/app", { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.(tsx?|md)$/.test(f))
+      .map((f) => join("src/app", f));
+    const claims = [...allDocs(), "README.md", "package.json", ...app].filter((d) => SOC2_CLAIM.test(read(d)));
     expect(claims).toEqual([]);
+  });
+
+  test("the claim guard catches the phrasings it promises to", () => {
+    for (const bad of ["SOC 2 ready", "SOC2-compliant", "SOC 2 Type II ready", "SOC 2 Type 2 compliant", "SOC 2 audit-ready", "ready for SOC 2", "SOC 2 compliance certified"])
+      expect(SOC2_CLAIM.test(bad)).toBe(true);
+    for (const ok of ["controls mapped to the SOC 2 criteria", "the technical controls a SOC 2 audit looks for"])
+      expect(SOC2_CLAIM.test(ok)).toBe(false);
   });
 });

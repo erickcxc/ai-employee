@@ -1,9 +1,9 @@
-# SOC 2 readiness
+# Controls mapped to SOC 2
 
-This repo is **SOC 2 ready**: the technical controls a SOC 2 audit looks for are built in, mapped to
-the criteria and proven by tests that run on every change. That is what this folder is.
+This repo's **technical controls are mapped to the SOC 2 criteria**: the controls a SOC 2 audit looks for on the
+technical side are built in, mapped to the criteria and proven by tests that run on every change. That is what this folder is.
 
-## What "SOC 2 ready" means here, and what it does not
+## What "controls mapped to SOC 2" means here, and what it does not
 
 SOC 2 is an auditor's report on a **company**: its people, processes and systems, observed over
 time. A codebase cannot pass an audit or hold a certificate on its own, and nothing in this repo
