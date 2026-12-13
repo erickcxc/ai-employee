@@ -12,16 +12,17 @@ Every change to the system is reviewed, tested and traceable before it reaches c
 ## Rules
 
 1. **All changes go through a pull request** to `main`. Nobody pushes to `main` directly, admins included.
-2. **Branch protection on `main`** (set in the code host): require a pull request, require at least one approving review from a code owner (`.github/CODEOWNERS`), require the CI checks to pass, require branches to be up to date, block force pushes and deletion, and require signed commits.
-3. **CI must pass** (`.github/workflows/ci.yml`): types, lint, the full test suite, a build, the secret scan and the dependency audit. Static analysis runs in `.github/workflows/codeql.yml`.
-4. **The pull request says what changed, why, and how it was tested** (`.github/pull_request_template.md`).
-5. **Database changes are migrations** in `db/migrations/`, never hand edits to production. A migration that changes access (roles, policies, grants) needs the policy owner's review.
-6. **Changes to Mike** (`src/agent/prompt.ts`, his tools, the review rules) also run the voice suite (`evals/brightwater/suite.yaml`) before merge, and the result is linked in the pull request.
-7. **Emergency changes** may be merged with one review after the fact, within [1 business day], and the reason is written in the pull request.
-8. **Releases** are deployed from `main` only. The deployment record (commit, time, who) is kept by the host.
+2. **Branch protection on `main`** (set in the code host): require a pull request, require the CI checks and the review check to pass, require branches to be up to date, block force pushes and deletion, and require signed commits. With two or more maintainers, also require one approving review from a code owner (`.github/CODEOWNERS`). With one, the code host cannot accept an approval from a pull request's own author, so the independent review below stands in and the code owner merges.
+3. **Every pull request gets an independent review** (`.github/workflows/review.yml`): Claude reads the diff and comments on bugs, security and claims the code does not back. It cannot approve, edit or merge. It always runs from `main`'s copy of the workflow, so a pull request cannot change its own reviewer; it gets the diff as text with no tools. A pull request too large to review in one pass, or from a fork, fails the check and is split or re-opened from a branch in this repo.
+4. **CI must pass** (`.github/workflows/ci.yml`): types, lint, the full test suite, a build, the secret scan and the dependency audit. Static analysis runs in `.github/workflows/codeql.yml`.
+5. **The pull request says what changed, why, and how it was tested** (`.github/pull_request_template.md`).
+6. **Database changes are migrations** in `db/migrations/`, never hand edits to production. A migration that changes access (roles, policies, grants) needs the policy owner's review.
+7. **Changes to Mike** (`src/agent/prompt.ts`, his tools, the review rules) also run the voice suite (`evals/brightwater/suite.yaml`) before merge, and the result is linked in the pull request.
+8. **Emergency changes** may be merged with one review after the fact, within [1 business day], and the reason is written in the pull request.
+9. **Releases** are deployed from `main` only. The deployment record (commit, time, who) is kept by the host.
 
 ## Evidence
 
-- Merged pull requests with reviews and passing checks.
+- Merged pull requests with the review's comments and passing checks.
 - Branch protection settings exported once a year.
 - Deployment history from the host.
