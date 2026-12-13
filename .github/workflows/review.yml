@@ -1,20 +1,25 @@
 name: review
-# An independent Claude review on every pull request, posted as a comment (SOC 2 CC8.1).
+# An independent Claude review on every pull request, posted as a comment and in the run summary (SOC 2 CC8.1).
 # Claude cannot approve or merge; CI and this review are both required checks on main.
 #
-# Locked down so a leaked workflow or a hostile pull request can't misuse it:
-# - pull_request_target: the workflow always runs from main's copy, so a pull request cannot edit
-#   its own reviewer. It never checks out pull request code; it only reads the diff as text.
-# - Only branches in this repo (pushed by people with write access, or Dependabot) are reviewed.
-#   A fork's pull request fails the check without sending anything to the API.
+# What is enforced:
+# - The API key is a repository secret. GitHub never gives it to a fork's pull request, and forks
+#   fail this job before any API call. The repo's Actions setting requires a maintainer's approval
+#   before any outside contributor's workflow runs, so the maintainer sees a fork's workflow changes before it runs. A fork's own copy of
+#   this file could still report a passing check, so fork pull requests are re-opened from a branch
+#   in this repo before they merge (a manual step, not enforced by the code).
 # - No comment triggers: "@claude" in an issue or comment does nothing.
 # - No agent and no tools: one Messages API call that gets the diff as text and returns text.
 #   Instructions hidden in a diff can't make it run commands, edit files or call anything.
 # - A diff over 300,000 bytes is not reviewed in part: the check fails and asks for a smaller
 #   pull request. Each run is capped at 10 minutes, a new push cancels the run in progress, and
 #   spend is capped by the API organization's limit.
+# What is not: a pull request runs its own copy of this file, so anyone with write access can change
+# the review, or read the secret, in their own pull request. Write access is the trust boundary.
+# (pull_request_target would run main's copy; GitHub restricts it on public repositories by
+# default, and this repo keeps that default.)
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
@@ -33,6 +38,7 @@ jobs:
       PR: ${{ github.event.pull_request.number }}
       HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       MAX_DIFF: "300000"
+      ACTOR: ${{ github.actor }}
     steps:
       - name: Review the diff
         env:
@@ -83,7 +89,12 @@ jobs:
             echo
             echo "<sub>$(jq -r '.model + ", " + (.usage.input_tokens|tostring) + " in / " + (.usage.output_tokens|tostring) + " out tokens"' res.json). Comments only: Claude cannot approve or merge.</sub>"
           } > review.md
-          gh pr comment "$PR" -R "$REPO" --body-file review.md
+          cat review.md >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ACTOR" = "dependabot[bot]" ]; then
+            gh pr comment "$PR" -R "$REPO" --body-file review.md || echo "::warning::Dependabot token is read-only; the review is in the run summary"
+          else
+            gh pr comment "$PR" -R "$REPO" --body-file review.md
+          fi
           if [ "$stop" = "refusal" ] || [ "$stop" = "max_tokens" ]; then
             echo "::error::review ended with stop_reason $stop"
             exit 1
