@@ -14,6 +14,14 @@ name: review
 # - A diff over 300,000 bytes is not reviewed in part: the check fails and asks for a smaller
 #   pull request. Each run is capped at 10 minutes, a new push cancels the run in progress, and
 #   spend is capped by the API organization's limit.
+# - Dependabot pull requests (version and security updates) are not reviewed, and Dependabot has
+#   no API key: a model adds little to a version bump, and one fewer place holds the key.
+#   The job passes one only when Dependabot opened it and triggered this run, every commit is
+#   authored by Dependabot and signed by GitHub, and every file is package.json, bun.lock or a
+#   workflow file. Only paths are checked: the commit checks are what keep a workflow change to
+#   Dependabot's action pin bumps. Anything else fails. A person's push runs the full review.
+#   CI, the dependency check and the secrets scan still gate the merge. Auto-merge is off, so a
+#   person merges.
 # What is not: a pull request runs its own copy of this file, so anyone with write access can change
 # the review, or read the secret, in their own pull request. Write access is the trust boundary.
 # (pull_request_target would run main's copy; GitHub restricts it on public repositories by
@@ -39,12 +47,32 @@ jobs:
       HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
       MAX_DIFF: "300000"
       ACTOR: ${{ github.actor }}
+      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
     steps:
       - name: Review the diff
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           set -euo pipefail
+          bot="dependabot[bot]"
+          if [ "$ACTOR" = "$bot" ] && [ "$PR_AUTHOR" = "$bot" ]; then
+            # Each list prints one line per problem, across every page; empty means none.
+            foreign=$(gh api --paginate "repos/$REPO/pulls/$PR/commits?per_page=100" --jq \
+              ".[] | select(.author.login != \"$bot\" or .committer.login != \"web-flow\" or .commit.verification.reason != \"valid\") | .sha")
+            files=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[].filename')
+            [ -n "$files" ] || { echo "::error::Could not list the changed files"; exit 1; }
+            outside=$(grep -Ev '^(package\.json|bun\.lock|\.github/workflows/[^/]+\.ya?ml)$' <<< "$files" || true)
+            if [ -z "$foreign" ] && [ -z "$outside" ]; then
+              msg="Dependabot pull request: not reviewed by Claude. CI, the dependency check and the secrets scan gate the merge."
+              echo "::notice::$msg"
+              printf '### Claude review\n\n%s\n' "$msg" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            [ -n "$foreign" ] && echo "::error::Commits not made by Dependabot: $(echo $foreign)"
+            [ -n "$outside" ] && echo "::error::Files outside the manifest, lockfile and workflow pins: $(echo $outside)"
+            echo "::error::Comment '@dependabot recreate' on the pull request to rebuild it from Dependabot's own commits."
+            exit 1
+          fi
           if [ "$HEAD_REPO" != "$REPO" ]; then
             echo "::error::Pull requests from forks are not reviewed automatically. A maintainer must re-open the change from a branch in this repo."
             exit 1
@@ -90,11 +118,7 @@ jobs:
             echo "<sub>$(jq -r '.model + ", " + (.usage.input_tokens|tostring) + " in / " + (.usage.output_tokens|tostring) + " out tokens"' res.json). Comments only: Claude cannot approve or merge.</sub>"
           } > review.md
           cat review.md >> "$GITHUB_STEP_SUMMARY"
-          if [ "$ACTOR" = "dependabot[bot]" ]; then
-            gh pr comment "$PR" -R "$REPO" --body-file review.md || echo "::warning::Dependabot token is read-only; the review is in the run summary"
-          else
-            gh pr comment "$PR" -R "$REPO" --body-file review.md
-          fi
+          gh pr comment "$PR" -R "$REPO" --body-file review.md
           if [ "$stop" = "refusal" ] || [ "$stop" = "max_tokens" ]; then
             echo "::error::review ended with stop_reason $stop"
             exit 1
