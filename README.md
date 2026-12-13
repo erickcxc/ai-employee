@@ -5,8 +5,8 @@ the morning briefing, and nothing reaches a customer until the owner taps approv
 
 This is the infrastructure behind an AI employee running in production at owner-operated home
 services businesses, rebuilt on a synthetic sample business, **Brightwater Plumbing**, so anyone can
-read it, run it and build on it. It is built to SOC 2 controls: what an audit looks for is in the code,
-mapped to the criteria and proven by tests.
+read it, run it and build on it. Its technical controls are mapped to the SOC 2 criteria and proven by
+tests; the people and process side of an audit stays with the company that runs it.
 
 ## What it does
 
@@ -157,7 +157,7 @@ A flagged draft: the owner asked for "3 shutoff valves plus the 6 I mentioned" a
 {"approve": {"ok": false, "reasons": ["the number 9 is not in anything Mike was given"], "confirm": true}, "approve_with_send_anyway": {"ok": true, "status": "sent"}, "row": {"status": "sent", "body": "Sam will bring 9 shutoff valves Tuesday.", "review.facts": [{"rule": "number", "value": "9", "reason": "the number 9 is not in anything Mike was given"}], "sources": [{"kind": "ask", "text": "bill 3 shutoff valves plus the 6 I mentioned"}], "overridden": ["fact:number"]}}
 ```
 
-## Built to SOC 2 controls
+## Controls mapped to SOC 2
 
 SOC 2 is an auditor's report on a company, so no codebase can pass one on its own. What this repo
 gives a company is the technical controls built in and the evidence to show them:

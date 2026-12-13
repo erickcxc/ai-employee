@@ -71,9 +71,29 @@ describe("the compliance docs", () => {
   });
 
   test("never claim SOC 2 compliance, certification or readiness: a repo cannot have any of them", () => {
-    const claims = [...allDocs(), "README.md"].filter((d) =>
-      /SOC ?2[- ](compliant|certified|compliance certified|ready|readiness)/i.test(read(d)),
+    // Every public surface: the compliance docs, the root README, the package description and the
+    // app's own copy. "SOC 2 [Type II] [audit-]ready", "ready for SOC 2" and the like all count.
+    const app = readdirSync("src/app", { recursive: true, encoding: "utf8" })
+      .filter((f) => /\.(tsx?|md)$/.test(f))
+      .map((f) => join("src/app", f));
+    const word = "(?:compliant|certified|certification|ready|readiness)";
+    const claim = new RegExp(
+      `SOC ?2(?:\\s+Type\\s+(?:I{1,2}|[12]))?[\\s-]+(?:audit[\\s-]+)?${word}\\b|\\b${word}\\s+(?:for\\s+)?(?:a\\s+)?SOC ?2`,
+      "i",
     );
+    const claims = [...allDocs(), "README.md", "package.json", ...app].filter((d) => claim.test(read(d)));
     expect(claims).toEqual([]);
+  });
+
+  test("the claim guard catches the phrasings it promises to", () => {
+    const word = "(?:compliant|certified|certification|ready|readiness)";
+    const claim = new RegExp(
+      `SOC ?2(?:\\s+Type\\s+(?:I{1,2}|[12]))?[\\s-]+(?:audit[\\s-]+)?${word}\\b|\\b${word}\\s+(?:for\\s+)?(?:a\\s+)?SOC ?2`,
+      "i",
+    );
+    for (const bad of ["SOC 2 ready", "SOC2-compliant", "SOC 2 Type II ready", "SOC 2 Type 2 compliant", "SOC 2 audit-ready", "ready for SOC 2"])
+      expect(claim.test(bad)).toBe(true);
+    for (const ok of ["controls mapped to the SOC 2 criteria", "the technical controls a SOC 2 audit looks for"])
+      expect(claim.test(ok)).toBe(false);
   });
 });
