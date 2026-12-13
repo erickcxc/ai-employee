@@ -1,11 +1,13 @@
 name: review
-# An independent Claude review on every pull request, posted as a comment, and always in the run summary (SOC 2 CC8.1).
+# An independent Claude review on every pull request, posted as a comment and in the run summary (SOC 2 CC8.1).
 # Claude cannot approve or merge; CI and this review are both required checks on main.
 #
 # What is enforced:
 # - The API key is a repository secret. GitHub never gives it to a fork's pull request, and forks
 #   fail this job before any API call. The repo's Actions setting requires a maintainer's approval
-#   before any outside contributor's workflow runs, so a fork cannot run an edited copy unseen.
+#   before any outside contributor's workflow runs, so the maintainer sees a fork's workflow changes before it runs. A fork's own copy of
+#   this file could still report a passing check, so fork pull requests are re-opened from a branch
+#   in this repo before they merge (a manual step, not enforced by the code).
 # - No comment triggers: "@claude" in an issue or comment does nothing.
 # - No agent and no tools: one Messages API call that gets the diff as text and returns text.
 #   Instructions hidden in a diff can't make it run commands, edit files or call anything.
