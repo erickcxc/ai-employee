@@ -1,12 +1,44 @@
 # ai-employee
 
+[![ci](https://github.com/erickcxc/ai-employee/actions/workflows/ci.yml/badge.svg)](https://github.com/erickcxc/ai-employee/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/assets/hero-phone-dark.svg">
+  <source media="(max-width: 600px)" srcset="docs/assets/hero-phone-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-banner-dark.svg">
+  <img alt="Animated: customers call the sample plumbing business. Mike checks openings, books the visit or searches the knowledge docs, and drafts a follow-up text. Mike declines sales calls and drafts nothing for them. Each draft is checked by code rules and a review model, the fact check flags anything unsupported, then it waits for the owner's Send before it reaches the customer." src="docs/assets/hero-banner-light.svg" width="100%">
+</picture>
+
 An open-source AI employee. Mike answers the phone, books the visit, writes the follow-up text and
 the morning briefing, and nothing reaches a customer until the owner taps approve.
 
-This is the infrastructure behind an AI employee running in production at owner-operated home
-services businesses, rebuilt on a synthetic sample business, **Brightwater Plumbing**, so anyone can
-read it, run it and build on it. Its technical controls are mapped to the SOC 2 criteria and proven by
-tests; the people and process side of an audit stays with the company that runs it.
+This is an open-source version of the AI employee we run in production for owner-operated service
+businesses, rebuilt on a synthetic sample business, **Brightwater Plumbing**, so anyone can read it,
+run it and build on it. Its technical controls are mapped to the SOC 2 criteria and proven by tests;
+the people and process side of an audit stays with the company that runs it.
+
+## Quick start
+
+Needs [Bun](https://bun.sh). Runs locally with no keys: the database is in-process and every outside
+service is faked.
+
+```sh
+bun install
+cp .env.example .env.local
+# set SESSION_SECRET in .env.local, for example: openssl rand -base64 32
+bun run db:seed
+bun dev
+```
+
+Open http://localhost:3000, choose **Team app sign in** and enter `sam@brightwater.example` (the
+owner). In local mode the sign-in link opens straight away instead of being emailed. You will find
+Mike's reply to Dana Cole waiting for approval.
+
+To talk to Mike out loud, add your own `FIELD_KEY` to `.env.local` (32 random bytes, base64:
+`openssl rand -base64 32`) and run `rm -rf .data && bun run db:seed`, so the sample contacts are
+encrypted with your key. Then set `PROVIDERS=live` and `OPENAI_API_KEY`. Texts stay fake
+unless `SMS_LIVE=1`, so nothing reaches a real phone by accident.
 
 ## What it does
 
@@ -52,26 +84,6 @@ How Mike decides what to do, and what stops him when he is wrong.
 | Evals | Code rules, then a model answering fixed yes/no questions. Code decides the verdict, never the model. A model fail must repeat on a second call or it drops to a flag. Anything malformed fails closed. Voice behavior is gated by voice-ci. | `src/review/`, `evals/brightwater/` |
 | Retries | A send that fails after approval stays approved and retries as approved, so there is never a sent text without a record. A rejected draft gets one rewrite with the reasons. | `src/review/approvals.ts`, `src/jobs/index.ts` |
 | Customer data separation | Every row carries a business id under row-level security; contact details are field-encrypted and only decrypted to send an approved text. | `db/migrations/`, `src/db/crypto.ts` |
-
-## Quick start
-
-Needs [Bun](https://bun.sh). Runs locally with no keys: the database is in-process and every outside
-service is faked.
-
-```sh
-bun install
-cp .env.example .env.local
-# set SESSION_SECRET in .env.local, for example: openssl rand -base64 32
-bun run db:seed
-bun dev
-```
-
-Open http://localhost:3000, choose **Team app sign in** and enter `sam@brightwater.example` (the
-owner). In local mode the sign-in link opens straight away instead of being emailed. You will find
-Mike's reply to Dana Cole waiting for approval.
-
-To talk to Mike out loud, set `PROVIDERS=live` and `OPENAI_API_KEY` in `.env.local`. Texts stay fake
-unless `SMS_LIVE=1`, so nothing reaches a real phone by accident.
 
 ## Tests
 
