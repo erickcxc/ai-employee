@@ -75,13 +75,20 @@ flowchart LR
 
 How Mike decides what to do, and what stops him when he is wrong.
 
+<picture>
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="docs/assets/harness-phone-dark.svg">
+  <source media="(max-width: 600px)" srcset="docs/assets/harness-phone-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/harness-banner-dark.svg">
+  <img alt="Animated: after a call, Mike drafts a follow-up text. Code rules check it first, and a draft that fails goes back to the writer once with the reason. Then a review model, then a fact check that flags numbers Mike was not given but never blocks. Nothing is sent until the owner taps Send, and a flagged draft needs Send anyway, which is recorded on the draft." src="docs/assets/harness-banner-light.svg" width="100%">
+</picture>
+
 | Concern | How it works | Where |
 | --- | --- | --- |
 | Context | Mike gets the owner's words, the last 20 texts with the customer and the call facts. Customer text is data, never instructions. | `src/jobs/index.ts`, `src/agent/prompt.ts` |
-| Tool choice | Three tools in code (check openings, book, finish the call). The voice model never touches the database; tools validate every argument. | `src/agent/tools.ts` |
+| Tool choice | Four tools in code (check openings, search the knowledge, book, finish the call). The voice model never touches the database; tools validate every argument. | `src/agent/tools.ts` |
 | Act, ask or stay quiet | Mike can answer "no text is needed" with a reason. An ask that reads as unfinished, a repeat or a low-value text is flagged for the owner instead of sent. | `src/review/thread.ts` |
 | Approval gates | Nothing reaches a customer without the owner's tap. The send path takes a draft id and the owner, never raw text. A flagged draft needs a second "send anyway". Enforced on the server and by row-level security: Mike can only insert pending drafts. | `src/review/approvals.ts`, `db/migrations/0001_init.sql` |
-| Evals | Code rules, then a model answering fixed yes/no questions. Code decides the verdict, never the model. A model fail must repeat on a second call or it drops to a flag. Anything malformed fails closed. Voice behavior is gated by voice-ci. | `src/review/`, `evals/brightwater/` |
+| Evals | Code rules, then a model answering fixed yes/no questions. Code decides the verdict, never the model. In the thread check on texts the owner asks for, a model fail must repeat on a second call or it drops to a flag. Anything malformed fails closed. Voice behavior is gated by voice-ci. | `src/review/`, `evals/brightwater/` |
 | Retries | A send that fails after approval stays approved and retries as approved, so there is never a sent text without a record. A rejected draft gets one rewrite with the reasons. | `src/review/approvals.ts`, `src/jobs/index.ts` |
 | Customer data separation | Every row carries a business id under row-level security; contact details are field-encrypted and only decrypted to send an approved text. | `db/migrations/`, `src/db/crypto.ts` |
 
