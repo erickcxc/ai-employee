@@ -4,6 +4,11 @@ import { openDb, type Db } from "@/db";
 import { BRIGHTWATER, SEED, seed } from "@/db/seed";
 import { callList, textThread, textThreads, today } from "./queries";
 
+// Contact details never reach the Today screen: the fictional 555 phones, a seed street, the encryption prefix.
+// Anything shaped like a uuid is removed first, because a random id can contain "555" by chance.
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const contactDetail = (t: unknown) => /555|Linden|v1\./.test(JSON.stringify(t).replace(UUID, ""));
+
 let db: Db;
 const NOW = new Date("2026-11-16T14:30:00Z");
 const owner = { role: "owner" as const, id: SEED.owner.id, businessId: BRIGHTWATER };
@@ -27,7 +32,15 @@ describe("Today", () => {
     const t = await today(db, owner, NOW);
     expect(t.pipeline).toEqual({ lead: 3, scheduled: 3, done: 1, paid: 2 });
     expect(t.visits[0]).toEqual({ when: "Wednesday, Nov 18, 1 to 3 PM", customer: "Marcus Bell", job: "Sump pump replacement" });
-    expect(JSON.stringify(t)).not.toMatch(/555|Linden|v1\./);
+    expect(contactDetail(t)).toBe(false);
+  });
+
+  test("the contact check ignores random ids but catches a phone, an address and encrypted text", () => {
+    expect(contactDetail({ id: "6555c18e-ab90-4c0a-a2c8-ce51a956193e", draftId: "b7a1e000-0000-4000-8000-000000000555" })).toBe(false);
+    expect(contactDetail({ phone: "+12175550104" })).toBe(true);
+    expect(contactDetail({ id: "+12175550104" })).toBe(true);
+    expect(contactDetail({ address: "12 Linden St" })).toBe(true);
+    expect(contactDetail({ email: "v1.abc" })).toBe(true);
   });
 
   test("the last call is the newest one", async () => {
