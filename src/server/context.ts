@@ -10,13 +10,12 @@ import { BRIGHTWATER, seed } from "@/db/seed";
 import { providers } from "@/providers";
 import { rateLimiter } from "@/agent/limits";
 import { runMode } from "./mode";
+import { shared } from "./shared";
 import type { RouteContext } from "@/agent/routes";
 import type { AuthCtx } from "@/auth";
 import type { ApprovalCtx } from "@/review/approvals";
 
 export type AppContext = RouteContext & { auth: AuthCtx; approvals: ApprovalCtx; limitLogins: (key: string) => boolean; local: boolean };
-
-let ready: Promise<AppContext> | null = null;
 
 async function build(): Promise<AppContext> {
   const env = process.env;
@@ -50,4 +49,4 @@ async function build(): Promise<AppContext> {
   };
 }
 
-export const context = () => (ready ??= build());
+export const context = () => shared("context", build);
