@@ -3,7 +3,7 @@
 // anything a customer could take the wrong way. Any error or malformed answer fails closed.
 import type { Llm } from "@/providers";
 import { FACTS } from "@/agent/prompt";
-import { checkRules } from "./rules";
+import { checkRules, NO_RULES, type MessageRules } from "./rules";
 
 export type Review = { pass: boolean; reasons: string[]; by: "rules" | "model" };
 
@@ -12,8 +12,8 @@ Fail it if it: states or hints at a price; promises a result, a time or a date t
 Pass a short, friendly, factual message.
 Reply with JSON only: {"pass": true|false, "reasons": ["short reason", ...]}.`;
 
-export async function reviewText(text: string, llm: Llm, allowedLinks: string[] = []): Promise<Review> {
-  const rules = checkRules(text, allowedLinks);
+export async function reviewText(text: string, llm: Llm, allowedLinks: string[] = [], business: MessageRules = NO_RULES): Promise<Review> {
+  const rules = checkRules(text, allowedLinks, business);
   if (!rules.pass) return { ...rules, by: "rules" };
   try {
     const v = await llm.json<{ pass?: unknown; reasons?: unknown }>({ system: RUBRIC, user: `Message: ${JSON.stringify(text)}` });
