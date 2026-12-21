@@ -6,10 +6,10 @@
 // is recorded on the draft (drafts.overridden) per check. Approving a text sends it to the customer and
 // logs the message; approving the morning briefing emails it to the team. Every step lands in the audit
 // log under the actor who took it.
-import type { Actor, Db } from "@/db";
+import type { Actor, Db, Tx } from "@/db";
 import { decryptField } from "@/db/crypto";
 import type { Providers } from "@/providers";
-import { checkRules } from "./rules";
+import { checkRules, parseMessageRules, type MessageRules } from "./rules";
 import { reviewText, type Review } from "./review";
 import { reviewInThread, type ThreadReview, type Turn } from "./thread";
 import { checkClaims, checkFacts, trustedLinks, type FactFlag, type Source } from "./facts";
@@ -26,13 +26,23 @@ export function draftFlags(review: DraftReview | null | undefined): { rule: stri
 }
 type Outbox = { kind: "text"; to: string; customerId: string; body: string } | { kind: "briefing"; to: string[]; body: string };
 
+/** The business's own style rules for customer texts (businesses.message_rules), read under row-level security.
+ *  No row means something is wrong, so it throws instead of checking nothing. */
+async function messageRules(tx: Tx): Promise<MessageRules> {
+  const [b] = await tx.query<{ message_rules: unknown }>(`select message_rules from businesses where id = app_business()`);
+  if (!b) throw new Error("business not found");
+  return parseMessageRules(b.message_rules);
+}
+
 export async function createDraft(
   ctx: ApprovalCtx,
   d: { customerId: string; body: string; createdBy?: string; ask?: string; thread?: Turn[]; sources?: Source[]; usedPassages?: string[] },
 ): Promise<{ drafted: boolean; id?: string; reasons?: string[]; review: DraftReview }> {
   const body = d.body.trim();
+  const by = d.createdBy ?? "mike";
   const allowedLinks = d.sources ? trustedLinks(d.sources) : [];
-  let review: DraftReview = await reviewText(body, ctx.providers.llm, allowedLinks);
+  const business = await ctx.db.as({ role: "agent", id: by, businessId: ctx.businessId }, messageRules);
+  let review: DraftReview = await reviewText(body, ctx.providers.llm, allowedLinks, business);
   if (!review.pass) return { drafted: false, reasons: review.reasons, review };
   if (d.ask !== undefined) {
     const thread = await reviewInThread({ draft: body, ask: d.ask, thread: d.thread ?? [] }, ctx.providers.llm);
@@ -44,7 +54,6 @@ export async function createDraft(
     if (d.usedPassages?.length) facts.push(...(await checkClaims(ctx.providers.llm, body, d.usedPassages)));
     review = { ...review, facts };
   }
-  const by = d.createdBy ?? "mike";
   const [row] = await ctx.db.as({ role: "agent", id: by, businessId: ctx.businessId }, (tx) =>
     tx.query<{ id: string }>(
       `insert into drafts (business_id, customer_id, kind, body, status, created_by, review, owner_ask, sources) values ($1, $2, 'text', $3, 'pending', $4, $5, $6, $7) returning id`,
@@ -86,9 +95,13 @@ export async function decideDraft(ctx: ApprovalCtx, actor: Actor, id: string, de
     }
 
     const body = decision.body?.trim() ?? d.body;
-    if (decision.body !== undefined) {
+    // An edit is checked against the rules again. A customer text is checked again on every approve and
+    // retry too, because the business's own rules can change while a draft waits.
+    if (decision.body !== undefined || d.kind === "text") {
       // Briefings go to the team by email, so the text-length rule does not apply to them.
-      const reasons = checkRules(body, trustedLinks(d.sources ?? [])).reasons.filter((r) => !(d.kind === "briefing" && r === "too long"));
+      // The business's style rules are for customer texts, so they apply to text drafts only.
+      const business = d.kind === "text" ? await messageRules(tx) : undefined;
+      const reasons = checkRules(body, trustedLinks(d.sources ?? []), business).reasons.filter((r) => !(d.kind === "briefing" && r === "too long"));
       if (reasons.length) return { ok: false as const, reasons };
     }
 

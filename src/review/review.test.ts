@@ -3,7 +3,7 @@ import { fieldKey } from "@/db/crypto";
 import { openDb, type Db } from "@/db";
 import { BRIGHTWATER, SEED, seed } from "@/db/seed";
 import { providers } from "@/providers";
-import { checkRules } from "./rules";
+import { checkRules, parseMessageRules } from "./rules";
 import { reviewText } from "./review";
 import { createDraft, decideDraft } from "./approvals";
 
@@ -23,6 +23,85 @@ describe("rules in code (run before any model)", () => {
     const r = checkRules(text);
     expect(r.pass).toBe(false);
     expect(r.reasons.join(" ")).toContain(reason);
+  });
+});
+
+describe("each business's own message rules", () => {
+  const all = parseMessageRules({ presets: ["no-dashes", "no-emojis", "no-apology", "no-filler", "no-recording-notice"], banned: ["No Worries"] });
+
+  test("off by default: a business with no rules gets only the built-in ones", () => {
+    expect(checkRules("Sorry, Sam is running late \u2014 here by 10.")).toEqual({ pass: true, reasons: [] });
+  });
+
+  test.each([
+    ["Sam is running late \u2014 here by 10.", "has a dash"],
+    ["Sam is on the way \u{1F69A}", "has an emoji"],
+    ["Sorry, Sam is running late.", "apologizes"],
+    ["Just checking in about the water heater.", "has filler"],
+    ["Heads up, this call is recorded for quality.", "mentions recording"],
+    ["No  worries, Sam can come Tuesday.", 'uses "no worries"'],
+  ])("blocks %p as %p once the owner turns it on", (text, reason) => {
+    const r = checkRules(text, [], all);
+    expect(r.pass).toBe(false);
+    expect(r.reasons).toContain(reason);
+  });
+
+  test.each([
+    ["Please accept our apology for the delay.", "apologizes"],
+    ["Apologizing for the late notice, Sam is 20 minutes out.", "apologizes"],
+    ["We are apologetic about the delay, Sam is close.", "apologizes"],
+    ["I hope you\u2019re doing well. Sam can come Tuesday.", "has filler"],
+    ["Hope you had a great weekend. Sam can come Tuesday.", "has filler"],
+    ["I just want to check in about the water heater.", "has filler"],
+    ["Wanted to touch base about the water heater.", "has filler"],
+    ["Let me circle back on the water heater.", "has filler"],
+    ["Step 1\ufe0f\u20e3 turn off the water.", "has an emoji"],
+    ["Proudly local \u{1F1FA}\u{1F1F8}", "has an emoji"],
+    ["This call may be monitored or recorded.", "mentions recording"],
+    ["We record all calls.", "mentions recording"],
+  ])("also catches %p", (text, reason) => {
+    expect(checkRules(text, [], all).reasons).toContain(reason);
+  });
+
+  test.each([
+    "Hi Priya, Sam can do a follow-up visit Tuesday 9-11.",
+    "Hope this Tuesday works for you.",
+    "I hope this time slot works, Sam has 2-4 open.",
+    "Hope you are home Tuesday 9-11, Sam needs access to the basement.",
+    "Sam is just checking the shutoff valve, then he heads to you.",
+    "Sam just wanted the gate code before he arrives.",
+    "Brightwater Plumbing\u2122 will see you Tuesday.",
+    "Sam installs Rheem\u00ae water heaters.",
+    "Sam recorded the serial number, 3/4 inch line, here at 9:30.",
+  ])("plain service text %p passes every preset", (text) => {
+    expect(checkRules(text, [], all)).toEqual({ pass: true, reasons: [] });
+  });
+
+  test("banned phrases match whole words, whatever the case, hyphen, apostrophe or quotes", () => {
+    const r = parseMessageRules({ banned: ["no worries", "don't worry", "roto", "hey"] });
+    expect(checkRules("No-worries, Sam is close.", [], r).reasons).toEqual(['uses "no worries"']);
+    expect(checkRules("Don\u2019t worry, Sam is close.", [], r).reasons).toEqual(['uses "don\'t worry"']);
+    expect(checkRules("Sam said 'no worries', he's close.", [], r).reasons).toEqual(['uses "no worries"']);
+    expect(checkRules("Sam said \u2018no worries\u2019, he's close.", [], r).reasons).toEqual(['uses "no worries"']);
+    const jalapeno = parseMessageRules({ banned: ["jalapen\u0303o", "a\u0301"] });
+    expect(checkRules("The jalape\u00F1o plant is by the gate.", [], jalapeno).reasons).toEqual(['uses "jalape\u00F1o"']);
+    expect(checkRules("Sam has a slot Tuesday.", [], jalapeno)).toEqual({ pass: true, reasons: [] });
+    expect(checkRules("Roto-Rooter's quote was higher.", [], parseMessageRules({ banned: ["roto-rooter"] })).reasons).toEqual(['uses "roto rooter"']);
+    expect(checkRules("Sam is replacing the rotor. They can park in the driveway.", [], r)).toEqual({ pass: true, reasons: [] });
+  });
+
+  test("built-in and business reasons are both reported", () => {
+    expect(checkRules("Sorry, it's 90 bucks.", [], all).reasons).toEqual(["mentions a price", "apologizes"]);
+  });
+
+  test("bad config never crashes and never adds a rule", () => {
+    for (const v of [null, "no-dashes", [], 5, { presets: "no-dashes" }, { presets: ["toString", "__proto__", "nope"] }, { banned: [3, "", " ", "x".repeat(81), "#1", "A+", "\u{1F600}a"] }]) {
+      expect(parseMessageRules(v)).toEqual({ presets: [], banned: [] });
+    }
+    expect(parseMessageRules({ presets: ["no-apology", "no-apology"], banned: [" Hey  There ", "hey there"] })).toEqual({ presets: ["no-apology"], banned: ["hey there"] });
+    const a = parseMessageRules(null);
+    a.presets.push("no-apology");
+    expect(parseMessageRules(null)).toEqual({ presets: [], banned: [] });
   });
 });
 
@@ -127,6 +206,105 @@ describe("drafts and approvals", () => {
     const c = { ...ctx(), businessId: "00000000-0000-4000-8000-0000000000ff" };
     const { id } = await createDraft(ctx(), { customerId: priya.id, body: "Hi Priya, Sam can come Friday." });
     expect(await decideDraft(c, owner, id!, { action: "approve" })).toEqual({ ok: true, status: "sent" });
+  });
+
+  test("the business's own rules block Mike's draft and the owner's edit, then clear when turned off", async () => {
+    const setRules = (v: unknown) => db.as(owner, (tx) => tx.query(`update businesses set message_rules = $1`, [JSON.stringify(v)]));
+    await setRules({ presets: ["no-apology"], banned: ["no worries"] });
+    try {
+      const blocked = await createDraft(ctx([]), { customerId: priya.id, body: "Sorry Priya, Sam is running late." });
+      expect(blocked).toMatchObject({ drafted: false, reasons: ["apologizes"] });
+      const c = ctx();
+      const { id } = await createDraft(c, { customerId: priya.id, body: "Hi Priya, Sam is running late, here by 10." });
+      expect(await decideDraft(c, owner, id!, { action: "approve", body: "No worries Priya, Sam is on the way." })).toEqual({ ok: false, reasons: ['uses "no worries"'] });
+      expect(c.providers.sms.sent).toEqual([]);
+    } finally {
+      await setRules({});
+    }
+    expect((await createDraft(ctx(), { customerId: priya.id, body: "Sorry Priya, Sam is running late." })).drafted).toBe(true);
+  });
+
+  test("a rule turned on while a draft waits still blocks it on approve and on retry", async () => {
+    const setRules = (v: unknown) => db.as(owner, (tx) => tx.query(`update businesses set message_rules = $1`, [JSON.stringify(v)]));
+    const c = ctx();
+    const waiting = await createDraft(c, { customerId: priya.id, body: "Sorry Priya, Sam is running late." });
+    const failed = await createDraft(ctx(), { customerId: priya.id, body: "Sorry Priya, Sam is on his way." });
+    const send = c.providers.sms.send;
+    c.providers.sms.send = async () => { throw new Error("carrier down"); };
+    expect((await decideDraft(c, owner, failed.id!, { action: "approve" })).ok).toBe(false);
+    c.providers.sms.send = send;
+    await setRules({ presets: ["no-apology"] });
+    try {
+      expect(await decideDraft(c, owner, waiting.id!, { action: "approve" })).toEqual({ ok: false, reasons: ["apologizes"] });
+      expect(await decideDraft(c, owner, failed.id!, { action: "approve" })).toEqual({ ok: false, reasons: ["apologizes"] });
+      expect(c.providers.sms.sent).toEqual([]);
+    } finally {
+      await setRules({});
+    }
+  });
+
+  test("a mistyped rule is refused, so the owner never thinks a rule is on when it is not", async () => {
+    for (const v of [{ presets: "no-apology" }, { presets: ["no-apologies"] }, { preset: ["no-apology"] }, { banned: "no worries" }, { banned: Array(51).fill("x") }, { banned: ["x".repeat(9000)] },
+      { banned: ["\u{1F64F}"] }, { banned: ["!!!"] }, { banned: [42] }, { banned: [""] }, { banned: ["x".repeat(81)] }, { banned: [["no worries"]] }, { banned: [[]] },
+      { banned: ["#1"] }, { banned: ["A+"] }, { banned: ["100%"] }, { banned: ["C++"] }, { banned: ["\u{1F600}a"] }]) {
+      const r = await db.as(owner, (tx) => tx.query(`update businesses set message_rules = $1`, [JSON.stringify(v)])).catch((e: Error) => e);
+      expect(String(r)).toContain("businesses_message_rules_shape");
+    }
+  });
+
+  test("whatever the database accepts, the code enforces: no stored rule is silently dropped", async () => {
+    // The check constraint and parseMessageRules are two readings of one shape. Odd inputs go to both: any
+    // value the database stores must come back from the parser with every preset and every banned entry.
+    const odd: unknown[] = [["no worries"], [], {}, null, true, 1.5, "a", " a ", "'", "''a''", "a\u0301", "\u0661\u0662", "\u65E5\u672C",
+      "\u00A0a", "\ta", "-", "a-b", "se\u00F1or", "\u{1F600}a", "\u{1F600}".repeat(79) + "a", "x".repeat(80), "no worries", "jalapen\u0303o", "#1", "A+"];
+    const values = [...odd.map((b) => ({ banned: [b] })), { presets: [["no-apology"]] }, { presets: [null] }, { presets: ["no-apology", "no-apology"] }, { banned: [] }, {}];
+    let stored = 0;
+    try {
+      for (const v of values) {
+        const r = await db.as(owner, (tx) => tx.query(`update businesses set message_rules = $1`, [JSON.stringify(v)])).then(() => null, (e: Error) => e);
+        if (r) { expect(String(r)).toContain("businesses_message_rules_shape"); continue; }
+        stored++;
+        const [row] = await db.as(owner, (tx) => tx.query<{ message_rules: { presets?: unknown[]; banned?: unknown[] } }>(`select message_rules from businesses`));
+        const kept = parseMessageRules(row.message_rules);
+        for (const b of row.message_rules.banned ?? []) {
+          // Kept, and still meaning what the owner wrote: a text containing the entry is blocked.
+          expect(checkRules(`Sam said ${String(b)} today.`, [], parseMessageRules({ banned: [b] })).pass).toBe(false);
+        }
+        expect(kept.presets as unknown[]).toEqual([...new Set(row.message_rules.presets ?? [])]);
+      }
+    } finally {
+      await db.as(owner, (tx) => tx.query(`update businesses set message_rules = '{}'`));
+    }
+    expect(stored).toBeGreaterThan(10);
+  });
+
+  test("a rule change lands in the audit log, with who made it", async () => {
+    const log = () => db.as(owner, (tx) => tx.query<{ id: string; actor: string }>(`select id, actor from audit_log where target_table = 'businesses' and action = 'update' order by id`));
+    const before = (await log()).length;
+    await db.as(owner, (tx) => tx.query(`update businesses set message_rules = '{"presets":["no-apology"]}'`));
+    await db.as(owner, (tx) => tx.query(`update businesses set message_rules = '{}'`));
+    const added = (await log()).slice(before);
+    expect(added.map((a) => a.actor)).toEqual([`owner:${SEED.owner.id}`, `owner:${SEED.owner.id}`]);
+  });
+
+  test("the owner can still reject a text that breaks a rule turned on while it waited", async () => {
+    const c = ctx();
+    const { id } = await createDraft(c, { customerId: priya.id, body: "Sorry Priya, Sam is running late." });
+    await db.as(owner, (tx) => tx.query(`update businesses set message_rules = '{"presets":["no-apology"]}'`));
+    try {
+      expect(await decideDraft(c, owner, id!, { action: "reject" })).toEqual({ ok: true, status: "rejected" });
+      expect(c.providers.sms.sent).toEqual([]);
+    } finally {
+      await db.as(owner, (tx) => tx.query(`update businesses set message_rules = '{}'`));
+    }
+  });
+
+  test("only the owner can change the rules: the team and Mike are refused", async () => {
+    const agent = { role: "agent" as const, id: "mike", businessId: BRIGHTWATER };
+    for (const actor of [team, agent]) {
+      const r = await db.as(actor, (tx) => tx.query(`update businesses set message_rules = '{"presets":["no-apology"]}'`)).catch((e: Error) => e);
+      expect(String(r)).toContain("permission denied");
+    }
   });
 
   test("only the owner can approve", async () => {
