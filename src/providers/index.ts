@@ -3,6 +3,8 @@
 // closed: a missing key is an error naming the variable, never a silent fallback. Live SMS needs its
 // own switch (SMS_LIVE=1), so a test run can never text a real phone.
 
+import { claudeLlm } from "./claude";
+
 export type Env = Record<string, string | undefined>;
 
 export interface Voice {
@@ -217,6 +219,14 @@ function liveEmail(env: Env): Email {
   };
 }
 
+/** Who reads and writes Mike's text. Chosen by name, never guessed from which keys are set. */
+function textModel(env: Env, openaiKey: string): Llm {
+  const who = env.TEXT_MODEL_PROVIDER || "openai";
+  if (who === "openai") return liveLlm(openaiKey, env.OPENAI_MODEL || "gpt-5.4-mini");
+  if (who !== "claude") throw new Error(`TEXT_MODEL_PROVIDER must be "openai" or "claude", got "${who}"`);
+  return claudeLlm(need(env, "ANTHROPIC_API_KEY"), env.ANTHROPIC_MODEL || "claude-opus-5-6");
+}
+
 export function providers(env: Env = process.env, script: Script = {}): Providers {
   const mode = env.PROVIDERS ?? "fake";
   if (mode === "fake") return { voice: fakeVoice(), llm: fakeLlm(script.llm), sms: fakeSms(), email: fakeEmail(), embedder: fakeEmbedder() };
@@ -225,7 +235,7 @@ export function providers(env: Env = process.env, script: Script = {}): Provider
   const key = need(env, "OPENAI_API_KEY");
   return {
     voice: liveVoice(key),
-    llm: liveLlm(key, env.OPENAI_MODEL ?? "gpt-5.4-mini"),
+    llm: textModel(env, key),
     sms: env.SMS_LIVE === "1" ? liveSms(env) : fakeSms(),
     email: env.RESEND_API_KEY ? liveEmail(env) : fakeEmail(),
     embedder: liveEmbedder(key, env.OPENAI_EMBED_MODEL ?? "text-embedding-3-small"),

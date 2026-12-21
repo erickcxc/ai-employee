@@ -37,7 +37,8 @@ Mike's reply to Dana Cole waiting for approval.
 
 To talk to Mike out loud, add your own `FIELD_KEY` to `.env.local` (32 random bytes, base64:
 `openssl rand -base64 32`) and run `rm -rf .data && bun run db:seed`, so the sample contacts are
-encrypted with your key. Then set `PROVIDERS=live` and `OPENAI_API_KEY`. Texts stay fake
+encrypted with your key. Then set `PROVIDERS=live` and `OPENAI_API_KEY`. To have Claude do the
+reading and writing, also set `TEXT_MODEL_PROVIDER=claude` and `ANTHROPIC_API_KEY`; the voice and the knowledge search stay with OpenAI. Texts stay fake
 unless `SMS_LIVE=1`, so nothing reaches a real phone by accident.
 
 ## What it does

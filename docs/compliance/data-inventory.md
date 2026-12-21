@@ -11,7 +11,7 @@ flowchart LR
   caller([Caller's browser]) -- "audio (WebRTC, encrypted)" --> voice[Voice model provider]
   caller -- "offer, tool calls, transcript (HTTPS + per-call token)" --> app[App server]
   app -- "starts the session (key stays on the server)" --> voice
-  app -- "draft text, call summary, transcript for grading" --> llm[Language model provider]
+  app -- "text to write, review, grade and search" --> llm[Text model and search providers]
   app <--> db[(Postgres: row-level security, contact fields encrypted)]
   app -- "approved texts only" --> sms[SMS provider] --> customer([Customer's phone])
   app -- "sign-in links, approved briefings" --> mail[Email provider] --> team([Owner and team])
@@ -19,9 +19,9 @@ flowchart LR
 ```
 
 What crosses each line:
-- **Caller to voice provider:** the caller's voice, live. This app never records or stores audio.
+- **Caller to voice provider:** the caller's voice, live. What Mike's tools return goes into the same session. This app never records or stores audio.
 - **Caller to app:** the tool calls Mike makes (opening times, a booking, the call record) and, when the call ends, the text transcript.
-- **App to language model:** text only: a draft to review, a call summary to write a follow-up from, a transcript to grade. Every request is sent with the provider's do-not-store flag (`src/providers/index.ts`).
+- **App to text model and search:** text for writing, reviewing, grading and searching. `docs/compliance/subprocessors.md` lists what each provider receives and which requests carry a do-not-store flag.
 - **App to SMS and email:** only what the owner approved, plus sign-in links.
 
 ## Data at rest

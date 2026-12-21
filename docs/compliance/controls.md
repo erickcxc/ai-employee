@@ -86,7 +86,7 @@ In scope: **Security** (common criteria CC1 to CC9), **Availability** (A1.2, A1.
 |---|---|---|---|---|
 | CC9.1 | Restore tested in code, drilled on the real database | Code + Company | `docs/compliance/backup-restore.md` | `src/compliance/backup.test.ts` "the restore check passes: audit chain intact, row-level security still forced, no migration missing" |
 | CC9.2 | Every outside service listed with what it receives | Company | `docs/compliance/subprocessors.md` | Reviewed once a year (`docs/compliance/policies/vendor-management.md`) |
-| CC9.2 | The model provider is told not to keep requests | Code | `src/providers/index.ts` | `src/providers/providers.test.ts` "every model request tells the provider not to store it (business data stays out of retention and training)" |
+| CC9.2 | Model requests go only to the providers in one table, with the storage flag it states. OpenAI's text model is always told not to store them, and the phone, email and address on a customer's record are not added to a request | Code | `docs/compliance/subprocessors.md` | `src/compliance/outbound.test.ts` "every model request goes where the subprocessor table says, with the storage flag it claims" |
 | CC9.2 | Missing keys fail closed; texts never reach a real phone by accident | Code | `src/providers/index.ts` | `src/providers/providers.test.ts` "live mode fails closed when a key is missing, naming the variable, never a value" and `src/providers/providers.test.ts` "live SMS stays off unless explicitly enabled, so nothing reaches a real phone by accident" |
 
 ## A1: availability

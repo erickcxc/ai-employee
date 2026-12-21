@@ -32,19 +32,56 @@ describe("providers", () => {
     expect(p.sms.kind).toBe("fake");
   });
 
-  test("every model request tells the provider not to store it (business data stays out of retention and training)", async () => {
-    const bodies: Record<string, unknown>[] = [];
-    const real = globalThis.fetch;
-    globalThis.fetch = (async (_url: string, init: RequestInit) => {
-      bodies.push(JSON.parse(String(init.body)));
-      return new Response(JSON.stringify({ output_text: "{\"ok\":true}" }), { status: 200 });
-    }) as typeof fetch;
-    try {
-      await providers({ PROVIDERS: "live", OPENAI_API_KEY: "fake-test-only-not-a-real-secret" }).llm.json({ system: "s", user: "u" });
-    } finally {
-      globalThis.fetch = real;
-    }
-    expect(bodies[0].store).toBe(false);
+  describe("Claude as the text model", () => {
+    const env = { PROVIDERS: "live", OPENAI_API_KEY: "test", TEXT_MODEL_PROVIDER: "claude", ANTHROPIC_API_KEY: "fake-test-only" };
+    const answer = async (reply: object, status = 200) => {
+      const seen: { url: string; headers: Record<string, string>; body: Record<string, unknown> }[] = [];
+      const real = globalThis.fetch;
+      globalThis.fetch = (async (url: string, init: RequestInit) => {
+        seen.push({ url: String(url), headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
+        return Response.json(reply, { status });
+      }) as typeof fetch;
+      try {
+        return { got: await providers(env).llm.json({ system: "s", user: "u" }).catch((e: Error) => e.message), seen };
+      } finally {
+        globalThis.fetch = real;
+      }
+    };
+    const said = (text: string, stop_reason = "end_turn") => ({ stop_reason, content: [{ type: "thinking", thinking: "" }, { type: "text", text }] });
+
+    test("is used only when asked for by name: a key lying around changes nothing", () => {
+      expect(() => providers({ ...env, ANTHROPIC_API_KEY: undefined })).toThrow("ANTHROPIC_API_KEY");
+      expect(() => providers({ ...env, TEXT_MODEL_PROVIDER: "clude" })).toThrow("TEXT_MODEL_PROVIDER");
+      expect(providers({ PROVIDERS: "live", OPENAI_API_KEY: "test", ANTHROPIC_API_KEY: "x" }).llm.kind).toBe("live");
+    });
+
+    test("with OpenAI chosen, nothing is sent to Anthropic even when its key is set", async () => {
+      const urls: string[] = [];
+      const real = globalThis.fetch;
+      globalThis.fetch = (async (url: string) => { urls.push(String(url)); return Response.json({ output_text: "{}" }); }) as typeof fetch;
+      try {
+        await providers({ PROVIDERS: "live", OPENAI_API_KEY: "test", ANTHROPIC_API_KEY: "x" }).llm.json({ system: "s", user: "u" });
+      } finally {
+        globalThis.fetch = real;
+      }
+      expect(urls).toEqual(["https://api.openai.com/v1/responses"]);
+    });
+
+    test("sends the instructions and the data apart, and reads the JSON answer, fenced or not", async () => {
+      const { got, seen } = await answer(said('{"pass":true}'));
+      expect(got).toEqual({ pass: true });
+      expect(seen[0].url).toBe("https://api.anthropic.com/v1/messages");
+      expect(seen[0].body).toMatchObject({ model: "claude-opus-5-6", system: "s", messages: [{ role: "user", content: "u" }], output_config: { effort: "low" } });
+      expect((await answer(said('```json\n{"pass":false}\n```'))).got).toEqual({ pass: false });
+    });
+
+    test("a refusal, a cut-off answer, an error or prose is an error, never a half answer", async () => {
+      expect((await answer(said("", "refusal"))).got).toBe("llm stopped: refusal");
+      expect((await answer(said('{"pass":true}', "max_tokens"))).got).toBe("llm stopped: max_tokens");
+      expect((await answer({ error: { message: "private words" } }, 529)).got).toBe("llm status 529");
+      expect(typeof (await answer(said("Sure! It passes."))).got).toBe("string");
+      expect(typeof (await answer({ stop_reason: "end_turn", content: [] })).got).toBe("string");
+    });
   });
 
   test("an unknown mode is an error, not a silent default", () => {
