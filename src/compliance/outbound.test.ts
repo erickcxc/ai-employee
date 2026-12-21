@@ -8,6 +8,7 @@ import { openDb } from "@/db";
 import { fieldKey } from "@/db/crypto";
 import { BRIGHTWATER, SEED, seed } from "@/db/seed";
 import { afterCall, draftFromAsk, gradeCall } from "@/jobs";
+import { sortEmails } from "@/inbox";
 import { providers } from "@/providers";
 import { CHECKS } from "@/review/thread";
 
@@ -15,7 +16,7 @@ type Sent = { to: string; store: unknown; body: string };
 
 async function record(textModel: "openai" | "claude"): Promise<Sent[]> {
   const sent: Sent[] = [];
-  const answers = { text: "We got your request and Sam will text you.", used: ["K1"], standing_rule: null, pass: true, reasons: [], urgency_right: true, rules_followed: true, unsupported: false, checks: CHECKS.map((c) => ({ id: c.id, violated: false, reason: "" })), value_score: 9 };
+  const answers = { text: "We got your request and Sam will text you.", used: ["K1"], standing_rule: null, pass: true, reasons: [], urgency_right: true, rules_followed: true, unsupported: false, checks: CHECKS.map((c) => ({ id: c.id, violated: false, reason: "" })), value_score: 9, kind: "question", urgent: false };
   const real = globalThis.fetch;
   const db = await openDb();
   try {
@@ -50,6 +51,9 @@ async function record(textModel: "openai" | "claude"): Promise<Sent[]> {
     await db.admin.query(`insert into messages (business_id, customer_id, direction, body, at) values ($1, $2, 'in', 'What does the warranty cover?', $3)`, [BRIGHTWATER, SEED.customers[3].id, now()]);
     const asked = await draftFromAsk(job, { role: "owner", id: SEED.owner.id, businessId: BRIGHTWATER }, { customerId: SEED.customers[3].id, ask: "tell her yes" });
     expect(asked.drafted).toBe(true);
+    // Mike sorts the sample's emails again, as if they had just arrived.
+    await db.admin.query(`update emails set outcome = null, kind = null, urgent = false, attempts = 0`);
+    expect((await sortEmails(job)).sorted).toBe(SEED.emails.length);
     return sent;
   } finally {
     globalThis.fetch = real;
@@ -65,7 +69,7 @@ test("every model request goes where the subprocessor table says, with the stora
     // One of each kind of request is in this run: a customer's texts, the owner's request, a knowledge
     // passage, a transcript, a call summary and the draft being checked.
     const words = sent.filter((s) => s.to === text).map((s) => s.body).join("\n");
-    for (const part of ["Quote then too?", "tell her yes", "TRANSCRIPT LINE", "Wants a new faucet.", "We got your request"]) expect(words).toContain(part);
+    for (const part of ["Quote then too?", "tell her yes", "TRANSCRIPT LINE", "Wants a new faucet.", "We got your request", SEED.emails[0].body]) expect(words).toContain(part);
     // As data, not as a word in the instructions: the writer's passages, then the claims check's.
     for (const list of ["knowledge", "passages"]) expect(words).toMatch(new RegExp(`${list}\\\\":\\[[^\\]]`));
     // Only the review of the text the owner asked for may trust an ask. The follow-up Mike writes from a

@@ -8,7 +8,7 @@ const FENCE = /^```(?:json)?\s*\n([\s\S]*)\n```$/;
 export function claudeLlm(key: string, defaultModel: string): Llm {
   return {
     kind: "live",
-    async json<T>({ system, user, model }: Parameters<Llm["json"]>[0]) {
+    async json<T>({ system, user, model, schema }: Parameters<Llm["json"]>[0]) {
       const res = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: { "x-api-key": key, "anthropic-version": "2026-10-21", "Content-Type": "application/json" },
@@ -18,7 +18,7 @@ export function claudeLlm(key: string, defaultModel: string): Llm {
           max_tokens: 4096,
           system,
           messages: [{ role: "user", content: user }],
-          output_config: { effort: "low" },
+          output_config: { effort: "low", ...(schema ? { format: { type: "json_schema", schema } } : {}) },
         }),
       });
       if (!res.ok) throw new Error(`llm status ${res.status}`);

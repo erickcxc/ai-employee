@@ -8,6 +8,8 @@ import { COOKIE, requestLogin, SESSION_MS, signOut, verifyLogin } from "@/auth";
 import { decideDraft } from "@/review/approvals";
 import { deleteCustomer, draftFromAsk } from "@/jobs";
 import { confirmDecision, rejectDecision } from "@/knowledge/decisions";
+import { disconnectInbox } from "@/inbox";
+import { markHandled } from "@/inbox/view";
 import { context } from "@/server/context";
 import { requireActor } from "@/server/session";
 import { safeBack } from "@/server/back";
@@ -83,6 +85,25 @@ export async function askMikeAction(form: FormData) {
   revalidatePath(`/texts/${id}`);
   if (r.drafted) redirect(`/texts/${id}`);
   redirect(`/texts/${id}?${r.noMessage ? `note=${encodeURIComponent(r.noMessage)}` : `error=${encodeURIComponent(r.reason ?? "not drafted")}`}`);
+}
+
+/** Mike forgets the mailbox and its token. */
+export async function disconnectInboxAction() {
+  const actor = await requireActor();
+  const ctx = await context();
+  const r = await disconnectInbox(ctx.inbox, actor);
+  revalidatePath("/today");
+  const note = !r.ok ? r.reason : r.revoked ? "" : "Mike has forgotten the mailbox, but Google did not confirm. Remove his access in your Google account too.";
+  redirect(note ? `/today?mail=${encodeURIComponent(note)}` : "/today");
+}
+
+export async function handledAction(form: FormData) {
+  const actor = await requireActor();
+  const ctx = await context();
+  const id = String(form.get("id") ?? "");
+  if (/^[0-9a-f-]{36}$/i.test(id)) await markHandled(ctx.deps.db, actor, id, ctx.deps.now());
+  revalidatePath("/today");
+  redirect("/today");
 }
 
 export async function deleteCustomerAction(form: FormData) {

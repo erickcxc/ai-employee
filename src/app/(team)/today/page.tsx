@@ -1,13 +1,16 @@
 import { Card, DraftCard, ErrorNote, RuleCard } from "@/components/ui";
+import { InboxCard } from "@/components/inbox";
+import { inboxView } from "@/inbox/view";
 import { context } from "@/server/context";
 import { requireActor } from "@/server/session";
 import { today } from "@/team/queries";
 
-export default async function Today({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function Today({ searchParams }: { searchParams: Promise<{ error?: string; mail?: string }> }) {
   const actor = await requireActor();
-  const { deps } = await context();
+  const { deps, providers } = await context();
   const t = await today(deps.db, actor, deps.now());
-  const { error } = await searchParams;
+  const mail = await inboxView(deps.db, actor, deps.key, providers.inbox);
+  const { error, mail: mailNote } = await searchParams;
   const total = t.pipeline.lead + t.pipeline.scheduled + t.pipeline.done + t.pipeline.paid;
   return (
     <main className="grid gap-4">
@@ -23,6 +26,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
           <p className="text-[15px] text-[var(--muted)]">Nothing waiting. Mike will put drafts here.</p>
         )}
       </Card>
+      {mail && <InboxCard view={mail} note={mailNote} />}
       <Card title="Pipeline">
         <div className="grid grid-cols-4 gap-2 text-center">
           {(["lead", "scheduled", "done", "paid"] as const).map((k) => (

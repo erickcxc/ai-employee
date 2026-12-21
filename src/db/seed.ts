@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fakeEmbedder, type Embedder } from "@/providers";
 import { chunkText, embedAll, ingest, readCorpus } from "@/knowledge/ingest";
 import { topicKey, writeDecisionDoc } from "@/knowledge/decisions";
+import { decide, type Kind } from "@/inbox/triage";
 import { emailHash, encryptField, lookupHash } from "./crypto";
 import type { Db } from "./index";
 
@@ -62,6 +63,14 @@ export const SEED = {
     { customer: "Dana Cole", direction: "in" as const, body: "Great. Quote then too?", minutesAgo: 70 },
   ],
   draft: { customer: "Dana Cole", body: "Yes, a written quote on the spot. See you Thursday!" },
+  // This morning's email, already sorted, so Today shows what the inbox watcher does with no keys.
+  emails: [
+    { from: "Ben Ortiz", address: "ben.ortiz@mail.example", subject: "Water coming in around the basement pipe", body: "Hi, I found you online. Water is coming in around a pipe in my basement and it is not stopping. Can someone come today?", kind: "job_request", urgent: true, hoursAgo: 1, verified: true },
+    { from: "Priya Nandakumar", address: "priya.n@mail.example", subject: "Which water heater would you put in?", body: "Hi Sam, thinking it over. Would you go with the same size as the old one?", kind: "question", hoursAgo: 2, verified: true },
+    { from: "Prairie Pipe Supply", address: "billing@prairiepipe.example", subject: "Your November statement", body: "Your statement is attached. Payment is due at the end of the month.", kind: "bill", hoursAgo: 3, verified: true, attachments: 1 },
+    { from: "Account Support", address: "support@mailbox-verify.example", subject: "Your mailbox will be closed today", body: "Your mailbox is over its limit. Sign in here to keep your messages.", kind: "scam", hoursAgo: 5, spam: true },
+    { from: "Trade Weekly", address: "news@tradeweekly.example", subject: "Five tools worth a look this winter", body: "This week: five tools worth a look.", kind: "notice", hoursAgo: 6, verified: true, automated: true },
+  ] as { from: string; address: string; subject: string; body: string; kind: Kind; urgent?: boolean; hoursAgo: number; verified?: boolean; spam?: boolean; automated?: boolean; attachments?: number }[],
   // Rules Sam stated over the months, oldest first. A later rule on the same topic replaces the
   // earlier one, so search must return the newer and never the older.
   decisions: [
@@ -86,6 +95,7 @@ export function assertSynthetic(seed: typeof SEED) {
     if (!/^1\d{3}55501\d{2}$/.test(digits)) throw new Error(`phone outside the fictional 555-0100 to 555-0199 range: ${p.name}`);
     if (!p.address.endsWith(", Springfield")) throw new Error(`address outside the sample town: ${p.name}`);
   }
+  for (const e of seed.emails) if (!e.address.endsWith(".example")) throw new Error(`email not on the reserved .example domain: ${e.from}`);
   for (const p of people) {
     if ("email" in p && p.email && !p.email.endsWith(".example")) throw new Error(`email not on the reserved .example domain: ${p.name}`);
   }
@@ -118,8 +128,8 @@ export async function seed(db: Db, { now = new Date(), key, embedder = fakeEmbed
   const cid = new Map<string, string>();
   for (const p of SEED.customers) {
     cid.set(p.name, p.id);
-    await q(`insert into customers (id, business_id, name, phone_enc, phone_hash, email_enc, address_enc) values ($1, $2, $3, $4, $5, $6, $7)`, [
-      p.id, BRIGHTWATER, p.name, enc(p.phone), lookupHash(p.phone, key), enc(p.email), enc(p.address),
+    await q(`insert into customers (id, business_id, name, phone_enc, phone_hash, email_enc, address_enc, email_hash) values ($1, $2, $3, $4, $5, $6, $7, $8)`, [
+      p.id, BRIGHTWATER, p.name, enc(p.phone), lookupHash(p.phone, key), enc(p.email), enc(p.address), p.email ? emailHash(p.email, key) : null,
     ]);
   }
 
@@ -163,6 +173,17 @@ export async function seed(db: Db, { now = new Date(), key, embedder = fakeEmbed
   await q(`insert into drafts (business_id, customer_id, kind, body, status, created_by, review) values ($1, $2, 'text', $3, 'pending', 'agent:mike', $4)`, [
     BRIGHTWATER, cid.get(SEED.draft.customer), SEED.draft.body, { pass: true, reasons: [] },
   ]);
+
+  for (const [i, e] of SEED.emails.entries()) {
+    const known = e.verified ? SEED.customers.find((p) => p.email === e.address) : undefined;
+    const t = decide({ kind: e.kind, urgent: e.urgent ?? false }, { knownCustomer: !!known, automated: e.automated ?? false, inSpam: e.spam ?? false });
+    await q(
+      `insert into emails (business_id, customer_id, external_id, received_at, from_hash, from_enc, subject_enc, body_enc, sender_verified, automated, in_spam, truncated, attachments, attempts, kind, outcome, urgent)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, false, $12, 1, $13, $14, $15)`,
+      [BRIGHTWATER, known?.id ?? null, `sample-${i + 1}`, new Date(now.getTime() - e.hoursAgo * 3_600_000), emailHash(e.address, key), enc(JSON.stringify({ name: e.from, address: e.address })), enc(e.subject), enc(e.body),
+        e.verified ?? false, e.automated ?? false, e.spam ?? false, e.attachments ?? 0, t.kind, t.outcome, t.urgent],
+    );
+  }
 
   await seedKnowledge(db, embedder, knowledgeDir);
 }

@@ -4,6 +4,7 @@
 // own switch (SMS_LIVE=1), so a test run can never text a real phone.
 
 import { claudeLlm } from "./claude";
+import { gmailInbox } from "./gmail";
 
 export type Env = Record<string, string | undefined>;
 
@@ -16,8 +17,9 @@ export interface Voice {
 
 export interface Llm {
   kind: "fake" | "live";
-  /** One model call that must return JSON. */
-  json<T = unknown>(input: { system: string; user: string; model?: string }): Promise<T>;
+  /** One model call that must return JSON. `schema` is enforced by providers that support it, so callers
+   *  still check the answer. */
+  json<T = unknown>(input: { system: string; user: string; model?: string; schema?: Record<string, unknown> }): Promise<T>;
 }
 
 export interface Sms {
@@ -41,12 +43,50 @@ export interface Embedder {
   embed(texts: string[]): Promise<number[][]>;
 }
 
+/** One incoming email, in the same shape whichever mailbox it came from. */
+export type InboxEmail = {
+  id: string;
+  receivedAt: Date;
+  /** The sender's address, lowercased, or "" when it cannot be read. */
+  address: string;
+  name: string;
+  /** The mailbox provider's own check says the address is not forged. */
+  verified: boolean;
+  subject: string;
+  body: string;
+  truncated: boolean;
+  attachments: number;
+  inSpam: boolean;
+  /** Sent by a machine: a mailing list, a web form, an auto-reply. */
+  automated: boolean;
+};
+
+/** The owner's mailbox, read only. `token` is the owner's grant; `cursor` is how far Mike has read. */
+export interface Inbox {
+  /** "off" is a live app with no mailbox keys: there is nothing to connect. */
+  kind: "fake" | "live" | "off";
+  authUrl(input: { state: string; challenge: string; redirect: string }): string;
+  connect(input: { code: string; verifier: string; redirect: string }): Promise<{ token: string; address: string }>;
+  /** Asks to be woken on new mail. Runs out after a week, so the daily job renews it. */
+  watch(token: string): Promise<{ cursor: string; until: Date }>;
+  changes(token: string, cursor: string): Promise<{ ids: string[]; cursor: string; more: boolean }>;
+  /** Everything after a time, for when the cursor is too old to continue from. */
+  since(token: string, after: Date): Promise<{ ids: string[]; cursor: string }>;
+  /** Null when the email is gone, or is not incoming mail. */
+  get(token: string, id: string): Promise<InboxEmail | null>;
+  disconnect(token: string): Promise<void>;
+  verifyPush(authorization: string | null): Promise<boolean>;
+  /** Opens the email in the owner's own mailbox. */
+  link(address: string, id: string): string | null;
+}
+
 export interface Providers {
   voice: Voice;
   llm: Llm;
   sms: Sms;
   email: Email;
   embedder: Embedder;
+  inbox: Inbox;
 }
 
 /** Scripted answers for the fake model, consumed in order. */
@@ -90,6 +130,25 @@ function fakeEmail(): Email {
   const sent: Email["sent"] = [];
   return { kind: "fake", sent, async send(m) { sent.push(m); return { id: `fake_email_${sent.length}` }; } };
 }
+
+/** A mailbox with nothing in it. Connecting works locally with no Google account: the sign-in address
+ *  goes straight back to the app. */
+function fakeInbox(): Inbox {
+  return {
+    kind: "fake",
+    authUrl: ({ state, redirect }) => `${redirect}?${new URLSearchParams({ code: "fake", state })}`,
+    connect: async () => ({ token: "fake", address: "office@brightwater.example" }),
+    watch: async () => ({ cursor: "1", until: new Date(Date.now() + 7 * 86_400_000) }),
+    changes: async (_token, cursor) => ({ ids: [], cursor, more: false }),
+    since: async () => ({ ids: [], cursor: "1" }),
+    get: async () => null,
+    disconnect: async () => {},
+    verifyPush: async () => false,
+    link: () => null,
+  };
+}
+
+const inboxOff = (): Inbox => ({ ...fakeInbox(), kind: "off", connect: () => Promise.reject(new Error("Gmail is not set up on this server")) });
 
 export const EMBED_DIMS = 1536;
 
@@ -229,7 +288,7 @@ function textModel(env: Env, openaiKey: string): Llm {
 
 export function providers(env: Env = process.env, script: Script = {}): Providers {
   const mode = env.PROVIDERS ?? "fake";
-  if (mode === "fake") return { voice: fakeVoice(), llm: fakeLlm(script.llm), sms: fakeSms(), email: fakeEmail(), embedder: fakeEmbedder() };
+  if (mode === "fake") return { voice: fakeVoice(), llm: fakeLlm(script.llm), sms: fakeSms(), email: fakeEmail(), embedder: fakeEmbedder(), inbox: fakeInbox() };
   if (mode !== "live") throw new Error(`PROVIDERS must be "fake" or "live", got "${mode}"`);
 
   const key = need(env, "OPENAI_API_KEY");
@@ -239,5 +298,6 @@ export function providers(env: Env = process.env, script: Script = {}): Provider
     sms: env.SMS_LIVE === "1" ? liveSms(env) : fakeSms(),
     email: env.RESEND_API_KEY ? liveEmail(env) : fakeEmail(),
     embedder: liveEmbedder(key, env.OPENAI_EMBED_MODEL ?? "text-embedding-3-small"),
+    inbox: env.GMAIL_CLIENT_ID ? gmailInbox(env) : inboxOff(),
   };
 }

@@ -5,6 +5,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Env, Providers } from "@/providers";
 import { buildBriefing, runRetention } from "@/jobs";
+import { dailyInbox } from "@/inbox";
 import { auditHead } from "@/db";
 import { closingLine, GREETING, sessionBody, type Closing } from "./prompt";
 import { signCallToken, verifyCallToken } from "./token";
@@ -100,7 +101,7 @@ export async function handleTranscript(req: Request, ctx: RouteContext): Promise
   return json({ ok: true });
 }
 
-/** The scheduler's daily run: the morning briefing and data retention. Needs CRON_SECRET as a bearer. */
+/** The scheduler's daily run: the morning briefing, data retention and the mailbox catch-up. Needs CRON_SECRET as a bearer. */
 export async function handleDailyJobs(req: Request, ctx: RouteContext): Promise<Response> {
   const want = ctx.env.CRON_SECRET;
   if (!want || want.length < 32) return json({ ok: false, message: "Scheduler not configured" }, 503);
@@ -113,5 +114,7 @@ export async function handleDailyJobs(req: Request, ctx: RouteContext): Promise<
   // Logged to the host, outside the database: the anchor a later audit check is verified against.
   const auditHeadNow = await auditHead(ctx.deps.db);
   console.log(`audit head: ${JSON.stringify(auditHeadNow)}`);
-  return json({ ok: true, briefing, retention, auditHead: auditHeadNow });
+  // Last, because a long catch-up can outlive the function, and everything above must run every day.
+  const inbox = await dailyInbox(job);
+  return json({ ok: true, inbox, briefing, retention, auditHead: auditHeadNow });
 }

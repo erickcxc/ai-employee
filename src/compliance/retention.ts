@@ -9,4 +9,6 @@ export const RETENTION = {
   sessionDays: 30,
   /** Knowledge search logs (the question is encrypted, but may quote a customer) are removed after this many days. */
   retrievalLogDays: 90,
+  /** Email that belongs to no customer (sales, notices, strangers) is removed after this many days. */
+  unmatchedEmailDays: 30,
 } as const;

@@ -15,7 +15,8 @@
     "db:migrate": "bun scripts/migrate.ts",
     "db:seed": "bun scripts/seed.ts",
     "db:ingest": "bun scripts/ingest.ts",
-    "eval:knowledge": "bun scripts/eval-knowledge.ts"
+    "eval:knowledge": "bun scripts/eval-knowledge.ts",
+    "eval:inbox": "bun scripts/eval-inbox.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

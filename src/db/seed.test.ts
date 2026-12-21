@@ -42,6 +42,11 @@ describe("the Brightwater seed", () => {
     expect(() => assertSynthetic(SEED)).not.toThrow();
   });
 
+  test("has a morning of sorted email, with every outcome to look at", async () => {
+    const emails = await db.as(owner, (tx) => tx.query<{ outcome: string }>(`select distinct outcome from emails order by outcome`));
+    expect(emails.map((e) => e.outcome)).toEqual(["needs_you", "no_reply", "reply", "spam"]);
+  });
+
   test("leaves a valid audit chain", async () => {
     expect(await verifyAuditChain(db)).toEqual({ ok: true });
   });
@@ -51,6 +56,11 @@ describe("the synthetic check", () => {
   test("rejects a phone number outside the fictional 555-0100 to 555-0199 range", () => {
     const bad = { ...SEED, customers: [{ ...SEED.customers[0], phone: "+12175551234" }] };
     expect(() => assertSynthetic(bad)).toThrow("phone");
+  });
+
+  test("rejects an incoming email from a real domain", () => {
+    const bad = { ...SEED, emails: [{ ...SEED.emails[0], address: ["ben", "gmail.com"].join("@") }] };
+    expect(() => assertSynthetic(bad)).toThrow("email");
   });
 
   test("rejects an email on a real domain", () => {
