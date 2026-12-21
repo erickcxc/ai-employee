@@ -42,7 +42,7 @@ export async function createDraft(
   const by = d.createdBy ?? "mike";
   const allowedLinks = d.sources ? trustedLinks(d.sources) : [];
   const business = await ctx.db.as({ role: "agent", id: by, businessId: ctx.businessId }, messageRules);
-  let review: DraftReview = await reviewText(body, ctx.providers.llm, allowedLinks, business);
+  let review: DraftReview = await reviewText(body, ctx.providers.llm, allowedLinks, business, d.ask);
   if (!review.pass) return { drafted: false, reasons: review.reasons, review };
   if (d.ask !== undefined) {
     const thread = await reviewInThread({ draft: body, ask: d.ask, thread: d.thread ?? [] }, ctx.providers.llm);

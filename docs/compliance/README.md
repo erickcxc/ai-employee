@@ -28,7 +28,7 @@ What the company still has to do:
 | `docs/compliance/controls.md` | The controls matrix: criterion, control, owner, code, test |
 | `docs/compliance/risks.md` | The AI risk register: injection, leaks, wrong outcomes, unsafe drafts, each with its mitigation and test |
 | `docs/compliance/data-inventory.md` | The data flow diagram and every kind of data: sensitivity, place, access, lifetime |
-| `docs/compliance/subprocessors.md` | Every outside service, what it receives, and the model provider settings that keep data out of training |
+| `docs/compliance/subprocessors.md` | Every outside service, what it receives, and the settings that limit what a model provider keeps |
 | `docs/compliance/backup-restore.md` | The backup and restore runbook, with the restore test and the drill |
 | `docs/compliance/policies/` | Policy templates: access control, change management, incident response, vendor management, data retention, backup and recovery |
 
