@@ -219,7 +219,8 @@ export async function runRetention(db: Db, now: Date) {
     const l = await tx.query(`delete from login_tokens where expires_at < $1 returning token_hash`, [new Date(now.getTime() - RETENTION.loginLinkDays * DAY)]);
     const s = await tx.query(`delete from sessions where coalesce(revoked_at, expires_at) < $1 returning id`, [new Date(now.getTime() - RETENTION.sessionDays * DAY)]);
     const k = await tx.query(`delete from retrieval_log where at < $1 returning id`, [new Date(now.getTime() - RETENTION.retrievalLogDays * DAY)]);
-    return { transcriptsCleared: t.length, loginLinksRemoved: l.length, sessionsRemoved: s.length, searchLogsRemoved: k.length };
+    const m = await tx.query(`delete from emails where customer_id is null and ($1 > received_at) returning id`, [new Date(now.getTime() - RETENTION.unmatchedEmailDays * DAY)]);
+    return { transcriptsCleared: t.length, loginLinksRemoved: l.length, sessionsRemoved: s.length, searchLogsRemoved: k.length, emailsRemoved: m.length };
   });
 }
 
@@ -238,6 +239,9 @@ export async function deleteCustomer(ctx: JobCtx, actor: Actor, customerId: stri
       messages: (await tx.query(`delete from messages where customer_id = $1 returning id`, [customerId])).length,
       searches: (await tx.query(`delete from retrieval_log where customer_id = $1 returning id`, [customerId])).length,
       drafts: (await tx.query(`delete from drafts where customer_id = $1 returning id`, [customerId])).length,
+      // Every email from the customer's address, the ones tied to nobody included. One tied to another
+      // customer at the same address stays: it is theirs.
+      emails: (await tx.query(`delete from emails where customer_id = $1 or (customer_id is null and from_hash = (select email_hash from customers where id = $1)) returning id`, [customerId])).length,
       jobs: (await tx.query(`delete from jobs where customer_id = $1 returning id`, [customerId])).length,
       customer: (await tx.query(`delete from customers where id = $1 returning id`, [customerId])).length,
     };
