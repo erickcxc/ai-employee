@@ -76,6 +76,7 @@ describe("the compliance docs", () => {
     const inventory = read(join(DOCS, "data-inventory.md"));
     expect(inventory).toContain(`${RETENTION.transcriptDays} days`);
     expect(inventory).toContain(`${RETENTION.sessionDays} days`);
+    expect(inventory).toContain(`${RETENTION.unmatchedEmailDays} days when it belongs to no customer`);
   });
 
   test("never claim SOC 2 compliance, certification or readiness: a repo cannot have any of them", () => {

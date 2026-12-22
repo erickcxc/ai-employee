@@ -118,8 +118,8 @@ export async function seed(db: Db, { now = new Date(), key, embedder = fakeEmbed
   const cid = new Map<string, string>();
   for (const p of SEED.customers) {
     cid.set(p.name, p.id);
-    await q(`insert into customers (id, business_id, name, phone_enc, phone_hash, email_enc, address_enc) values ($1, $2, $3, $4, $5, $6, $7)`, [
-      p.id, BRIGHTWATER, p.name, enc(p.phone), lookupHash(p.phone, key), enc(p.email), enc(p.address),
+    await q(`insert into customers (id, business_id, name, phone_enc, phone_hash, email_enc, address_enc, email_hash) values ($1, $2, $3, $4, $5, $6, $7, $8)`, [
+      p.id, BRIGHTWATER, p.name, enc(p.phone), lookupHash(p.phone, key), enc(p.email), enc(p.address), p.email ? emailHash(p.email, key) : null,
     ]);
   }
 
