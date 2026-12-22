@@ -53,15 +53,16 @@ export const SEED = {
     { customer: "Tom Okafor", daysAgo: 0, outcome: "customer", urgent: true, summary: "Burst pipe, water through the kitchen ceiling." },
     { daysAgo: 0, outcome: "spam", summary: "Sales pitch for a listings service. Turned away." },
     { customer: "Linda Reyes", daysAgo: 1, outcome: "message", summary: "Question about last week's invoice." },
-    { customer: "Dana Cole", daysAgo: 2, outcome: "customer", summary: "Water heater making noise, wants it looked at this week." },
+    { customer: "Dana Cole", daysAgo: 2, outcome: "customer", summary: "Water heater making noise, wants it looked at in the next few days." },
     { customer: "Greg Whitfield", daysAgo: 3, outcome: "customer", summary: "Slow drains on the main floor, asked about a camera inspection." },
   ] satisfies Call[],
+  // {day} is the weekday of Dana's booked visit, filled in when the seed runs.
   messages: [
-    { customer: "Dana Cole", direction: "in" as const, body: "Can someone look at our water heater this week?", minutesAgo: 95 },
-    { customer: "Dana Cole", direction: "out" as const, body: "Yes, Thursday morning works. 9 to 11?", minutesAgo: 80 },
+    { customer: "Dana Cole", direction: "in" as const, body: "Can someone look at our water heater in the next few days?", minutesAgo: 95 },
+    { customer: "Dana Cole", direction: "out" as const, body: "Yes, {day} morning works. 9 to 11?", minutesAgo: 80 },
     { customer: "Dana Cole", direction: "in" as const, body: "Great. Quote then too?", minutesAgo: 70 },
   ],
-  draft: { customer: "Dana Cole", body: "Yes, a written quote on the spot. See you Thursday!" },
+  draft: { customer: "Dana Cole", body: "Yes, a written quote on the spot. See you {day}!" },
   // Rules Sam stated over the months, oldest first. A later rule on the same topic replaces the
   // earlier one, so search must return the newer and never the older.
   decisions: [
@@ -133,13 +134,18 @@ export async function seed(db: Db, { now = new Date(), key, embedder = fakeEmbed
 
   // The next seven days of openings, weekdays only, with the scheduled jobs on them. Slot ids are fixed
   // (b7a1e000-...-000000001000 onward), so separate processes seeded at the same moment agree on them.
+  // A job's slot counts working days, so its visit exists whatever day the seed runs.
   let slotN = 1000;
+  let workday = 0;
+  const visitDay = new Map<string, string>();
   for (let d = 1; d <= 7; d++) {
     const day = localTime(now, d, 12, tz);
-    const weekday = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(day);
-    if (weekday === "Sat" || weekday === "Sun") continue;
+    const weekday = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "long" }).format(day);
+    if (weekday === "Saturday" || weekday === "Sunday") continue;
+    workday++;
     for (const h of WINDOWS) {
-      const job = booked.get(`${d}:${h}`);
+      const job = booked.get(`${workday}:${h}`);
+      if (job) visitDay.set(job, weekday);
       await q(`insert into slots (id, business_id, starts_at, ends_at, status, job_id) values ($1, $2, $3, $4, $5, $6)`, [
         id(slotN++), BRIGHTWATER, localTime(now, d, h, tz), localTime(now, d, h + 2, tz), job ? "booked" : "open", job ?? null,
       ]);
@@ -154,14 +160,16 @@ export async function seed(db: Db, { now = new Date(), key, embedder = fakeEmbed
     ]);
   }
 
+  const danaDay = visitDay.get(SEED.jobs.find((j) => j.customer === "Dana Cole")!.id)!;
+  const withDay = (body: string) => body.replace("{day}", danaDay);
   for (const m of SEED.messages) {
     await q(`insert into messages (business_id, customer_id, direction, body, at) values ($1, $2, $3, $4, $5)`, [
-      BRIGHTWATER, cid.get(m.customer), m.direction, m.body, new Date(now.getTime() - m.minutesAgo * 60_000),
+      BRIGHTWATER, cid.get(m.customer), m.direction, withDay(m.body), new Date(now.getTime() - m.minutesAgo * 60_000),
     ]);
   }
 
   await q(`insert into drafts (business_id, customer_id, kind, body, status, created_by, review) values ($1, $2, 'text', $3, 'pending', 'agent:mike', $4)`, [
-    BRIGHTWATER, cid.get(SEED.draft.customer), SEED.draft.body, { pass: true, reasons: [] },
+    BRIGHTWATER, cid.get(SEED.draft.customer), withDay(SEED.draft.body), { pass: true, reasons: [] },
   ]);
 
   await seedKnowledge(db, embedder, knowledgeDir);

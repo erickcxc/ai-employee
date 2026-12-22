@@ -61,7 +61,7 @@ describe("Texts", () => {
   test("a thread reads in order, with the pending reply at the end", async () => {
     const t = await textThread(db, owner, dana.id);
     expect(t.messages.map((m) => [m.direction, m.body])).toEqual([
-      ["in", "Can someone look at our water heater this week?"],
+      ["in", "Can someone look at our water heater in the next few days?"],
       ["out", "Yes, Thursday morning works. 9 to 11?"],
       ["in", "Great. Quote then too?"],
     ]);
