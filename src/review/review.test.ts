@@ -401,6 +401,14 @@ describe("drafts and approvals", () => {
       expect(c.providers.email.sent).toEqual([]);
     });
 
+    test("with no email provider set up, an approved briefing is never marked sent", async () => {
+      const { email } = providers({ PROVIDERS: "live", OPENAI_API_KEY: "test" });
+      const c = ctx();
+      const [{ id }] = await db.admin.query<{ id: string }>(`insert into drafts (business_id, kind, body, status, created_by) values ($1, 'briefing', 'Good morning, Sam.', 'pending', 'agent:briefing') returning id`, [BRIGHTWATER]);
+      expect(await decideDraft({ ...c, providers: { ...c.providers, email } }, owner, id, { action: "approve" })).toEqual({ ok: false, reasons: ["send failed; tap approve again to retry"] });
+      expect(await status(id)).toBe("approved");
+    });
+
     test("a refusal that cannot be saved is an answer to the owner, not a crash", async () => {
       const { c, id } = await drafted("Hi Priya, Sam can come Monday at 8.");
       c.providers.sms.send = async () => { throw new NotSent("refused"); };

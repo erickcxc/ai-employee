@@ -35,6 +35,18 @@ describe("sign-in links", () => {
     expect(ctx.providers.email.sent.length).toBe(before);
   });
 
+  test("on a server, a known and an unknown email are answered before either is looked up", async () => {
+    const tasks: (() => Promise<unknown>)[] = [];
+    let lookups = 0;
+    const counted = { ...db, asAuth: <T,>(fn: Parameters<typeof db.asAuth<T>>[0]) => { lookups++; return db.asAuth(fn); } };
+    const server = { ...ctx, db: counted, later: (task: () => Promise<unknown>) => { tasks.push(task); } };
+    const before = ctx.providers.email.sent.length;
+    for (const email of ["sam@brightwater.example", "stranger@mail.example"]) await requestLogin(server, email);
+    expect([tasks.length, lookups, ctx.providers.email.sent.length - before]).toEqual([2, 0, 0]);
+    for (const task of tasks) await task();
+    expect(ctx.providers.email.sent.slice(before).map((m) => m.to)).toEqual(["sam@brightwater.example"]);
+  });
+
   test("a link works once", async () => {
     await requestLogin(ctx, "jordan@brightwater.example");
     const token = linkIn(ctx.providers.email.sent.at(-1)!.text);

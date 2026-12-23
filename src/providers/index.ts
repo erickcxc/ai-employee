@@ -34,7 +34,8 @@ export interface Sms {
 }
 
 export interface Email {
-  kind: "fake" | "live";
+  /** "off": live mode with no email provider set up. Every send is refused, never quietly dropped. */
+  kind: "fake" | "live" | "off";
   /** Several people get one email, addressed to all of them. */
   send(msg: { to: string | string[]; subject: string; text: string }): Promise<{ id: string }>;
   sent: { to: string | string[]; subject: string; text: string }[];
@@ -136,6 +137,8 @@ function fakeEmail(): Email {
   const sent: Email["sent"] = [];
   return { kind: "fake", sent, async send(m) { sent.push(m); return { id: `fake_email_${sent.length}` }; } };
 }
+
+const emailOff = (): Email => ({ kind: "off", sent: [], send: () => Promise.reject(new NotSent("email is not set up: set RESEND_API_KEY and EMAIL_FROM")) });
 
 /** A mailbox with nothing in it. Connecting works locally with no Google account: the sign-in address
  *  goes straight back to the app. */
@@ -306,7 +309,7 @@ export function providers(env: Env = process.env, script: Script = {}): Provider
     voice: liveVoice(key),
     llm: textModel(env, key),
     sms: env.SMS_LIVE === "1" ? liveSms(env) : fakeSms(),
-    email: env.RESEND_API_KEY ? liveEmail(env) : fakeEmail(),
+    email: env.RESEND_API_KEY && env.EMAIL_FROM ? liveEmail(env) : emailOff(),
     embedder: liveEmbedder(key, env.OPENAI_EMBED_MODEL ?? "text-embedding-3-small"),
     inbox: env.GMAIL_CLIENT_ID ? gmailInbox(env) : inboxOff(),
   };

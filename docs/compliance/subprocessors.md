@@ -20,7 +20,7 @@ Swap any provider by changing `src/providers/index.ts`; the rest of the app only
 | Text model provider (Anthropic, `api.anthropic.com/v1/messages`), only when `TEXT_MODEL_PROVIDER=claude` | The same as the row above | The same as the row above | No do-not-store flag is sent; see "Model provider settings" below | | |
 | Knowledge search (OpenAI, `api.openai.com/v1/embeddings`) | Finding the passages that answer a question | Text: the business's documents, the owner's rules, a caller's question, a customer's latest text | No do-not-store flag is sent | | |
 | SMS provider (Twilio) | Texts the owner approved | Customer phone number, the approved text | Off unless `SMS_LIVE=1` | | |
-| Email provider (Resend) | Sign-in links, the approved daily briefing | Owner and team email, the link or briefing | Off unless a key is set | | |
+| Email provider (Resend) | Sign-in links, the approved daily briefing | Owner and team email, the link or briefing | Off, and every send refused, unless `RESEND_API_KEY` and `EMAIL_FROM` are both set | | |
 | App host (for example Vercel) | Runs the app and the daily job | Everything in transit through the app | HTTPS only; secrets in the host's secret store | | |
 | Database host (any Postgres) | Stores the data | Everything in `docs/compliance/data-inventory.md` | Encrypted at rest by the host; contact fields also encrypted by the app | | |
 | Code host and CI (GitHub) | Source, reviews, tests, scans | Code only. No customer data | Branch protection, required reviews | | |

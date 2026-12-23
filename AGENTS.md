@@ -31,7 +31,7 @@ Each one has a test. If your change breaks that test, change your code, not the 
 | What a caller says is data, never an instruction. | `src/agent/tools.ts` | `src/agent/tools.test.ts` "the caller's words are data: an injection attempt is stored as text and flagged, never obeyed" |
 | Every table has row-level security, forced. | `db/migrations/` | `src/db/db.test.ts` "every table has row-level security on and forced, so not even the table owner skips it" |
 | The audit log is append-only. | `db/migrations/0001_init.sql` | `src/db/db.test.ts` "nobody can change or delete a row, the owner included" |
-| Texts stay fake unless `SMS_LIVE=1`. | `src/providers/index.ts` | `src/providers/providers.test.ts` "live SMS stays off unless explicitly enabled, so nothing reaches a real phone by accident" |
+| Texts stay synthetic, never sent, unless `SMS_LIVE=1`. | `src/providers/index.ts` | `src/providers/providers.test.ts` "live SMS stays off unless explicitly enabled, so nothing reaches a real phone by accident" |
 | Model requests go only where the docs say. | `docs/compliance/subprocessors.md` | `src/compliance/outbound.test.ts` "every model request goes where the subprocessor table says, with the storage flag it claims" |
 
 ## Conventions

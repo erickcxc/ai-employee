@@ -43,7 +43,7 @@ async function build(): Promise<AppContext> {
     afterFinish: (id) => later("follow-up", () => afterCall(job, id)),
     afterTranscript: (id) => later("grading", () => gradeCall(job, id)),
     limitLogins: rateLimiter(5, 15 * 60_000),
-    auth: { db, key, secret: env.SESSION_SECRET, baseUrl: env.APP_URL || "http://localhost:3000", providers: p, now },
+    auth: { db, key, secret: env.SESSION_SECRET, baseUrl: env.APP_URL || "http://localhost:3000", providers: p, now, later: local ? undefined : (task) => later("sign-in email", task) },
     approvals: { db, key, businessId, providers: p },
     local,
   };

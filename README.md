@@ -46,8 +46,9 @@ Mike's reply to Dana Cole waiting for approval.
 To talk to Mike out loud, add your own `FIELD_KEY` to `.env.local` (32 random bytes, base64:
 `openssl rand -base64 32`) and run `rm -rf .data && bun run db:seed`, so the sample contacts are
 encrypted with your key. Then set `PROVIDERS=live` and `OPENAI_API_KEY`. To have Claude do the
-reading and writing, also set `TEXT_MODEL_PROVIDER=claude` and `ANTHROPIC_API_KEY`; the voice and the knowledge search stay with OpenAI. Texts stay fake
-unless `SMS_LIVE=1`, so nothing reaches a real phone by accident.
+reading and writing, also set `TEXT_MODEL_PROVIDER=claude` and `ANTHROPIC_API_KEY`; the voice and the knowledge search stay with OpenAI. Texts stay synthetic
+unless `SMS_LIVE=1`, so nothing reaches a real phone by accident. Live mode emails its sign-in links, so the
+team app also needs `RESEND_API_KEY` and `EMAIL_FROM`.
 
 ## What it does
 
@@ -206,7 +207,7 @@ criterion to the code and the test that proves it, and CI fails if any of those 
 
 Any Postgres and any Node host. Set `PROVIDERS=live` and the keys in `.env.example`: the app refuses
 to start with fake services against a real database, and live mode refuses to start without the
-model key. Email and texts stay fake until their keys (and `SMS_LIVE=1`) are set.
+model key. Email is refused, sign-in links included, until `RESEND_API_KEY` and `EMAIL_FROM` are set. Texts stay synthetic until `SMS_LIVE=1`.
 
 1. Run `bun run db:migrate` with `DATABASE_URL` set to an admin connection. The database needs the pgvector extension available.
 2. Run `bun run db:ingest` with the same connection after every deploy (a no-op when no document changed).
