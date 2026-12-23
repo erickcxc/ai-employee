@@ -3,11 +3,11 @@
 // encrypted and are only decrypted to send an approved text.
 import type { Actor, Db } from "@/db";
 import { slotLabel } from "@/agent/tools";
-import { draftFlags, type DraftReview } from "@/review/approvals";
+import { draftFlags, STUCK, type DraftReview } from "@/review/approvals";
 import { refuseReason } from "@/knowledge/decisions";
 
 type Status = "lead" | "scheduled" | "done" | "paid";
-export type Waiting = { id: string; customerId: string | null; customer: string | null; body: string; kind: string; status: "pending" | "approved"; ask: string | null; flags: string[] };
+export type Waiting = { id: string; customerId: string | null; customer: string | null; body: string; kind: string; status: "pending" | "approved" | "sending"; stuck: boolean; ask: string | null; flags: string[] };
 type Row = Omit<Waiting, "flags"> & { review: DraftReview | null };
 
 /** What the thread check and the fact check flagged on a draft: the owner sees it and is asked "are you sure?". */
@@ -17,8 +17,8 @@ export async function today(db: Db, actor: Actor, now: Date) {
   return db.as(actor, async (tx) => {
     const [biz] = await tx.query<{ timezone: string }>(`select timezone from businesses`);
     const waiting = (await tx.query<Row>(
-      `select d.id, d.customer_id as "customerId", c.name as customer, d.body, d.kind, d.status, d.owner_ask as ask, d.review
-       from drafts d left join customers c on c.id = d.customer_id where d.status in ('pending', 'approved') order by d.created_at`,
+      `select d.id, d.customer_id as "customerId", c.name as customer, d.body, d.kind, d.status, ${STUCK} as stuck, d.owner_ask as ask, d.review
+       from drafts d left join customers c on c.id = d.customer_id where d.status in ('pending', 'approved', 'sending') order by d.created_at`,
     )).map(withFlags);
     // "replaces" is the rule in force on the same topic, which saving this one would retire.
     const rules = (await tx.query<{ id: string; topic: string; decision: string; heard: string | null; replaces: string | null }>(
@@ -53,7 +53,7 @@ export async function textThreads(db: Db, actor: Actor) {
   return db.as(actor, (tx) =>
     tx.query<{ customerId: string; customer: string; last: string; at: Date; waiting: boolean }>(
       `select distinct on (c.id) c.id as "customerId", c.name as customer, m.body as last, m.at,
-              exists (select 1 from drafts d where d.customer_id = c.id and d.status in ('pending', 'approved')) as waiting
+              exists (select 1 from drafts d where d.customer_id = c.id and d.status in ('pending', 'approved', 'sending')) as waiting
        from messages m join customers c on c.id = m.customer_id
        order by c.id, m.at desc`,
     ),
@@ -68,7 +68,7 @@ export async function textThread(db: Db, actor: Actor, customerId: string) {
       [customerId],
     );
     const [draft] = await tx.query<Row>(
-      `select id, customer_id as "customerId", null as customer, body, kind, status, owner_ask as ask, review from drafts where customer_id = $1 and status in ('pending', 'approved') order by created_at desc limit 1`,
+      `select id, customer_id as "customerId", null as customer, body, kind, status, ${STUCK} as stuck, owner_ask as ask, review from drafts d where customer_id = $1 and status in ('pending', 'approved', 'sending') order by created_at desc limit 1`,
       [customerId],
     );
     return { customer: customer?.name ?? null, messages, draft: draft ? withFlags(draft) : null };

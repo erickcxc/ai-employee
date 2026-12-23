@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { providers } from "./index";
+import { describe, expect, test, spyOn } from "bun:test";
+import { NotSent, providers } from "./index";
 
 describe("providers", () => {
   test("fake mode needs no keys and records every send instead of sending it", async () => {
@@ -30,6 +30,29 @@ describe("providers", () => {
   test("live SMS stays off unless explicitly enabled, so nothing reaches a real phone by accident", () => {
     const p = providers({ PROVIDERS: "live", OPENAI_API_KEY: "test" });
     expect(p.sms.kind).toBe("fake");
+  });
+
+  test("only an answer that refuses the message counts as not sent; a server error or a dropped line does not", async () => {
+    const live = providers({ PROVIDERS: "live", OPENAI_API_KEY: "test", SMS_LIVE: "1", TWILIO_ACCOUNT_SID: "AC-test", TWILIO_AUTH_TOKEN: "test", TWILIO_FROM_NUMBER: "+12175550100", RESEND_API_KEY: "test", EMAIL_FROM: "mike@brightwater.example" });
+    const sends = [() => live.sms.send({ to: "+12175550104", body: "hi" }), () => live.email.send({ to: "sam@brightwater.example", subject: "hi", text: "hi" })];
+    const real = globalThis.fetch;
+    const limit = spyOn(AbortSignal, "timeout");
+    try {
+      for (const [reply, refused] of [
+        [async () => Response.json({}, { status: 400 }), true],
+        [async () => Response.json({}, { status: 503 }), false],
+        [async () => { throw new Error("socket closed"); }, false],
+      ] as const) {
+        // Every send carries a time limit: the two-minute "stuck" rule in approvals.ts counts on it.
+        globalThis.fetch = ((_: string, init: RequestInit) => { expect(init.signal).toBeInstanceOf(AbortSignal); return reply(); }) as unknown as typeof fetch;
+        for (const send of sends) expect((await send().catch((e) => e)) instanceof NotSent).toBe(refused);
+      }
+      expect(limit.mock.calls.length).toBe(6);
+      expect(Math.max(...limit.mock.calls.map(([ms]) => ms))).toBeLessThanOrEqual(60_000);
+    } finally {
+      globalThis.fetch = real;
+      limit.mockRestore();
+    }
   });
 
   describe("Claude as the text model", () => {

@@ -21,6 +21,12 @@ export interface Llm {
   json<T = unknown>(input: { system: string; user: string; model?: string }): Promise<T>;
 }
 
+/** The provider answered and refused, so nothing went out and a retry is safe. Any other error means
+ *  nobody knows: the message may have left before the connection dropped. */
+export class NotSent extends Error {}
+/** Under the two minutes after which the app calls a send stuck (src/review/approvals.ts). */
+const SEND_TIMEOUT_MS = 20_000;
+
 export interface Sms {
   kind: "fake" | "live";
   send(msg: { to: string; body: string }): Promise<{ id: string }>;
@@ -29,8 +35,9 @@ export interface Sms {
 
 export interface Email {
   kind: "fake" | "live";
-  send(msg: { to: string; subject: string; text: string }): Promise<{ id: string }>;
-  sent: { to: string; subject: string; text: string }[];
+  /** Several people get one email, addressed to all of them. */
+  send(msg: { to: string | string[]; subject: string; text: string }): Promise<{ id: string }>;
+  sent: { to: string | string[]; subject: string; text: string }[];
 }
 
 /** Turns text into vectors for knowledge search. `model` is stored on each chunk, so a search only
@@ -250,7 +257,9 @@ function liveSms(env: Env): Sms {
         method: "POST",
         headers: { Authorization: `Basic ${btoa(`${sid}:${token}`)}`, "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ To: to, From: from, Body: body }),
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });
+      if (res.status >= 400 && res.status < 500) throw new NotSent(`sms status ${res.status}`);
       const data = (await res.json()) as { sid?: string };
       if (!res.ok || !data.sid) throw new Error(`sms status ${res.status}`);
       return { id: data.sid };
@@ -269,7 +278,9 @@ function liveEmail(env: Env): Email {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
         body: JSON.stringify({ from, to, subject, text }),
+        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
       });
+      if (res.status >= 400 && res.status < 500) throw new NotSent(`email status ${res.status}`);
       const data = (await res.json()) as { id?: string };
       if (!res.ok || !data.id) throw new Error(`email status ${res.status}`);
       return { id: data.id };

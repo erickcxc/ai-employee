@@ -98,7 +98,7 @@ How Mike decides what to do, and what stops him when he is wrong.
 | Act, ask or stay quiet | Mike can answer "no text is needed" with a reason. An ask that reads as unfinished, a repeat or a low-value text is flagged for the owner instead of sent. | `src/review/thread.ts` |
 | Approval gates | Nothing reaches a customer without the owner's tap. The send path takes a draft id and the owner, never raw text. A flagged draft needs a second "send anyway". Enforced on the server and by row-level security: Mike can only insert pending drafts. | `src/review/approvals.ts`, `db/migrations/0001_init.sql` |
 | Evals | Code rules, then a model answering fixed yes/no questions. Code decides the verdict, never the model. In the thread check on texts the owner asks for, a model fail must repeat on a second call or it drops to a flag. Anything malformed fails closed. Voice behavior is gated by voice-ci. | `src/review/`, `evals/brightwater/` |
-| Retries | A send that fails after approval stays approved and retries as approved, so there is never a sent text without a record. A rejected draft gets one rewrite with the reasons. | `src/review/approvals.ts`, `src/jobs/index.ts` |
+| Retries | A draft is claimed before it is sent, so a double tap sends one text. If the provider refuses it, the owner can retry. If no answer comes back, the app says it may have gone out and asks the owner which it was before anything else can happen to it. A rejected draft gets one rewrite with the reasons. | `src/review/approvals.ts`, `src/jobs/index.ts` |
 | Customer data separation | Every row carries a business id under row-level security; contact details are field-encrypted and only decrypted to send an approved text. | `db/migrations/`, `src/db/crypto.ts` |
 
 ## Tests

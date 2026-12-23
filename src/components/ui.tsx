@@ -16,10 +16,10 @@ export function Tag({ children, tone = "teal" }: { children: ReactNode; tone?: "
 }
 
 /** A draft waiting for the owner. The owner can edit, send or reject; a team member sees who it waits on. */
-export function DraftCard({ draft, canApprove, back }: { draft: { id: string; body: string; customer: string | null; kind?: string; status?: "pending" | "approved"; ask?: string | null; flags?: string[] }; canApprove: boolean; back: string }) {
+export function DraftCard({ draft, canApprove, back }: { draft: { id: string; body: string; customer: string | null; kind?: string; status?: "pending" | "approved" | "sending"; stuck?: boolean; ask?: string | null; flags?: string[] }; canApprove: boolean; back: string }) {
   const flags = draft.flags ?? [];
   const briefing = draft.kind === "briefing";
-  // Approved but not sent: the send failed. The owner can retry it as approved, without edits.
+  // Approved but not sent: the provider refused it. The owner can retry it as approved, without edits.
   const failed = draft.status === "approved";
   return (
     <form action={decideAction} className="rounded-xl border border-amber-200/25 bg-amber-200/[0.05] p-3">
@@ -28,7 +28,18 @@ export function DraftCard({ draft, canApprove, back }: { draft: { id: string; bo
       <input type="hidden" name="original" value={draft.body} />
       <input type="hidden" name="back" value={back} />
       {draft.ask && <p className="mt-2 text-[13px] text-[var(--muted)]">You asked: “{draft.ask}”</p>}
-      {canApprove && failed ? (
+      {draft.status === "sending" ? (
+        <>
+          <p className="mt-2 text-[15px] leading-[1.45]">{draft.body}</p>
+          <p className="mt-2 text-[13px] text-amber-200">{draft.stuck ? "We never heard back, so this may have gone out already. Check, then say which." : "Sending now."}</p>
+          {canApprove && draft.stuck && (
+            <div className="mt-2 flex gap-2">
+              <button name="action" value="went_out" className="flex-1 rounded-lg bg-[var(--teal)] py-2 text-[14px] font-semibold text-black">It went out</button>
+              <button name="action" value="not_out" className="flex-1 rounded-lg border border-white/15 py-2 text-[14px] text-[var(--muted)]">It didn&apos;t</button>
+            </div>
+          )}
+        </>
+      ) : canApprove && failed ? (
         <>
           <p className="mt-2 text-[15px] leading-[1.45]">{draft.body}</p>
           <p className="mt-2 text-[13px] text-amber-200">Approved, but the send failed.</p>
