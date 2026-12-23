@@ -47,6 +47,34 @@ describe("the Brightwater seed", () => {
   });
 });
 
+describe("the seed on any day of the week", () => {
+  const long = new Intl.DateTimeFormat("en-US", { timeZone: SEED.business.timezone, weekday: "long" });
+  for (let i = 0; i < 7; i++) {
+    const now = new Date(NOW.getTime() + i * 86_400_000);
+    test(`${long.format(now)}: every scheduled job has a visit, and Mike's texts to Dana name hers`, async () => {
+      const other = await openDb();
+      try {
+        await other.migrate();
+        await seed(other, { now, key });
+        const visits = await other.as(owner, (tx) =>
+          tx.query<{ name: string; starts_at: string | null }>(
+            `select c.name, s.starts_at from jobs j join customers c on c.id = j.customer_id left join slots s on s.job_id = j.id where j.status = 'scheduled'`,
+          ),
+        );
+        expect(visits).toHaveLength(3);
+        for (const v of visits) expect(v.starts_at).not.toBeNull();
+        const day = long.format(new Date(visits.find((v) => v.name === "Dana Cole")!.starts_at!));
+        const sent = await other.as(owner, (tx) => tx.query<{ body: string }>(`select body from messages where direction = 'out'`));
+        const drafts = await other.as(owner, (tx) => tx.query<{ body: string }>(`select body from drafts`));
+        expect(sent).toEqual([{ body: `Yes, ${day} morning works. 9 to 11?` }]);
+        expect(drafts).toEqual([{ body: `Yes, a written quote on the spot. See you ${day}!` }]);
+      } finally {
+        await other.close();
+      }
+    });
+  }
+});
+
 describe("the synthetic check", () => {
   test("rejects a phone number outside the fictional 555-0100 to 555-0199 range", () => {
     const bad = { ...SEED, customers: [{ ...SEED.customers[0], phone: "+12175551234" }] };
