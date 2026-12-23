@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { fieldKey } from "@/db/crypto";
 import { openDb, type Db } from "@/db";
 import { BRIGHTWATER, SEED, seed } from "@/db/seed";
-import { providers } from "@/providers";
+import { NotSent, providers } from "@/providers";
 import { checkRules, parseMessageRules } from "./rules";
 import { reviewText } from "./review";
 import { createDraft, decideDraft } from "./approvals";
@@ -207,7 +207,7 @@ describe("drafts and approvals", () => {
     const c = ctx();
     const { id } = await createDraft(c, { customerId: priya.id, body: "Hi Priya, Sam can come Wednesday." });
     const send = c.providers.sms.send;
-    c.providers.sms.send = async () => { throw new Error("carrier down"); };
+    c.providers.sms.send = async () => { throw new NotSent("carrier refused"); };
     expect((await decideDraft(c, owner, id!, { action: "approve" })).ok).toBe(false);
     const waiting = await db.as(owner, (tx) => tx.query<{ status: string }>(`select status from drafts where id = $1`, [id]));
     expect(waiting[0].status).toBe("approved");
@@ -215,6 +215,159 @@ describe("drafts and approvals", () => {
     expect(await decideDraft(c, owner, id!, { action: "approve" })).toEqual({ ok: true, status: "sent" });
     expect(c.providers.sms.sent.filter((m) => m.body === "Hi Priya, Sam can come Wednesday.")).toHaveLength(1);
     expect(await decideDraft(c, owner, id!, { action: "approve" })).toEqual({ ok: false, reasons: ["already decided"] });
+  });
+
+  describe("a text goes out once", () => {
+    const status = async (id: string) => (await db.as(owner, (tx) => tx.query<{ status: string }>(`select status from drafts where id = $1`, [id])))[0].status;
+    const logged = async (body: string) => (await db.as(owner, (tx) => tx.query(`select 1 from messages where body = $1`, [body]))).length;
+    const wait = (id: string) => db.admin.query(`update drafts set sending_since = now() - interval '3 minutes' where id = $1`, [id]);
+    const drafted = async (body: string) => { const c = ctx(); return { c, id: (await createDraft(c, { customerId: priya.id, body })).id! }; };
+    /** A provider that takes the text and then drops the line, so the app never hears back. */
+    const dropLine = (c: ReturnType<typeof ctx>) => {
+      const send = c.providers.sms.send;
+      c.providers.sms.send = async (m) => { await send(m); throw new Error("socket closed"); };
+      return () => { c.providers.sms.send = send; };
+    };
+
+    test("a second tap while the first is still sending does nothing", async () => {
+      const body = "Hi Priya, Sam can come Monday at 9.";
+      const { c, id } = await drafted(body);
+      const send = c.providers.sms.send;
+      let release = () => {};
+      let started = () => {};
+      const sending = new Promise<void>((r) => { started = r; });
+      c.providers.sms.send = async (m) => { started(); await new Promise<void>((r) => { release = r; }); return send(m); };
+      const first = decideDraft(c, owner, id, { action: "approve" });
+      await sending;
+      for (const again of [{ action: "approve" }, { action: "approve", confirm: true }, { action: "reject" }, { action: "went_out" }, { action: "not_out" }] as const) {
+        expect(await decideDraft(c, owner, id, again)).toEqual({ ok: false, reasons: ["already being sent"] });
+      }
+      release();
+      expect(await first).toEqual({ ok: true, status: "sent" });
+      expect([c.providers.sms.sent.length, await logged(body)]).toEqual([1, 1]);
+    });
+
+    test("no answer from the provider is never read as a failure: nothing is sent again until the owner says it did not go out", async () => {
+      const { c, id } = await drafted("Hi Priya, Sam can come Monday at 10.");
+      const restore = dropLine(c);
+      expect(await decideDraft(c, owner, id, { action: "approve" })).toMatchObject({ ok: false });
+      restore();
+      await wait(id);
+      for (const d of [{ action: "approve" }, { action: "approve", confirm: true }, { action: "approve", body: "Hi Priya, never mind." }, { action: "reject" }] as const) {
+        expect(await decideDraft(c, owner, id, d)).toEqual({ ok: false, reasons: ["it may have gone out already; say whether it did first"] });
+      }
+      expect(c.providers.sms.sent).toHaveLength(1);
+      expect(await decideDraft(c, owner, id, { action: "not_out" })).toEqual({ ok: true, status: "pending" });
+      expect(await decideDraft(c, owner, id, { action: "approve" })).toEqual({ ok: true, status: "sent" });
+      expect(c.providers.sms.sent).toHaveLength(2);
+    });
+
+    test("a text that did not go out can be rejected, and never shows in the thread as sent", async () => {
+      const body = "Hi Priya, Sam can come Monday at 2.";
+      const { c, id } = await drafted(body);
+      c.providers.sms.send = async () => { throw new Error("connect refused"); };
+      await decideDraft(c, owner, id, { action: "approve" });
+      await wait(id);
+      expect(await decideDraft(c, owner, id, { action: "not_out" })).toEqual({ ok: true, status: "pending" });
+      expect(await decideDraft(c, owner, id, { action: "reject" })).toEqual({ ok: true, status: "rejected" });
+      expect(await logged(body)).toBe(0);
+    });
+
+    test("the owner can say a stuck text went out: it joins the thread and nothing is sent again", async () => {
+      const body = "Hi Priya, Sam can come Monday at 11.";
+      const { c, id } = await drafted(body);
+      expect(await decideDraft(c, owner, id, { action: "went_out" })).toEqual({ ok: false, reasons: ["not waiting on an answer"] });
+      dropLine(c);
+      await decideDraft(c, owner, id, { action: "approve" });
+      await wait(id);
+      expect(await decideDraft(c, owner, id, { action: "went_out" })).toEqual({ ok: true, status: "sent" });
+      expect([c.providers.sms.sent.length, await logged(body), await status(id)]).toEqual([1, 1, "sent"]);
+    });
+
+    test("a text that went out but could not be saved is not sent again on the next tap", async () => {
+      const { c, id } = await drafted("Hi Priya, Sam can come Monday at 1.");
+      let calls = 0;
+      const flaky: Db = { ...db, as: (actor, fn) => (++calls === 2 ? Promise.reject(new Error("database down")) : db.as(actor, fn)) };
+      expect(await decideDraft({ ...c, db: flaky }, owner, id, { action: "approve" })).toMatchObject({ ok: false });
+      expect(await decideDraft(c, owner, id, { action: "approve" })).toEqual({ ok: false, reasons: ["already being sent"] });
+      expect([c.providers.sms.sent.length, await status(id)]).toEqual([1, "sending"]);
+    });
+
+    test("a save that finishes after the owner settled it does not add the text to the thread twice", async () => {
+      const body = "Hi Priya, Sam can come Monday at 3.";
+      const { c, id } = await drafted(body);
+      let calls = 0;
+      const slow: Db = { ...db, as: async (actor, fn) => {
+        if (++calls === 2) {
+          await wait(id);
+          expect(await decideDraft(c, owner, id, { action: "went_out" })).toEqual({ ok: true, status: "sent" });
+        }
+        return db.as(actor, fn);
+      } };
+      expect(await decideDraft({ ...c, db: slow }, owner, id, { action: "approve" })).toEqual({ ok: false, reasons: ["it went out, but this draft was already settled by hand"] });
+      expect([c.providers.sms.sent.length, await logged(body)]).toEqual([1, 1]);
+    });
+
+    test.each(["save", "refusal"] as const)("a late %s from one attempt cannot settle the next one", async (late) => {
+      const [first, second] = [`Hi Priya, Sam can come at 4 (${late}).`, `Hi Priya, Sam can come at 5 (${late}).`];
+      const { c, id } = await drafted(first);
+      const send = c.providers.sms.send;
+      if (late === "refusal") c.providers.sms.send = async () => { throw new NotSent("refused"); };
+      let release = () => {};
+      let sending = () => {};
+      const inFlight = new Promise<void>((r) => { sending = r; });
+      let next: Promise<unknown> = Promise.resolve();
+      let calls = 0;
+      const slow: Db = { ...db, as: async (actor, fn) => {
+        if (++calls === 2) {
+          await wait(id);
+          await decideDraft(c, owner, id, { action: "not_out" });
+          c.providers.sms.send = async (m) => { sending(); await new Promise<void>((r) => { release = r; }); return send(m); };
+          next = decideDraft(c, owner, id, { action: "approve", body: second });
+          await inFlight;
+        }
+        return db.as(actor, fn);
+      } };
+      expect(await decideDraft({ ...c, db: slow }, owner, id, { action: "approve" })).toMatchObject({ ok: false });
+      expect(await status(id)).toBe("sending");
+      release();
+      expect(await next).toEqual({ ok: true, status: "sent" });
+      expect([await logged(second), await status(id)]).toEqual([1, "sent"]);
+    });
+
+    test("a sent text cannot be reopened, so it cannot be sent again", async () => {
+      const { c, id } = await drafted("Hi Priya, Sam can come Monday at 6.");
+      await decideDraft(c, owner, id, { action: "approve" });
+      for (const action of ["not_out", "went_out"] as const) expect(await decideDraft(c, owner, id, { action })).toEqual({ ok: false, reasons: ["not waiting on an answer"] });
+      expect(await status(id)).toBe("sent");
+    });
+
+    test("the database refuses a draft that is sending with no attempt behind it", async () => {
+      const { id } = await drafted("Hi Priya, Sam can come Monday at 7.");
+      await expect(db.admin.query(`update drafts set status = 'sending' where id = $1`, [id])).rejects.toThrow("drafts_sending_check");
+    });
+
+    test("a briefing the provider refuses can be retried, and one with no answer waits for the owner", async () => {
+      const c = ctx();
+      const send = c.providers.email.send;
+      for (const [error, after] of [[new NotSent("too many requests"), "approved"], [new Error("socket closed"), "sending"]] as const) {
+        const [{ id }] = await db.admin.query<{ id: string }>(`insert into drafts (business_id, kind, body, status, created_by) values ($1, 'briefing', 'Good morning, Sam.', 'pending', 'agent:briefing') returning id`, [BRIGHTWATER]);
+        c.providers.email.send = async () => { throw error; };
+        expect(await decideDraft(c, owner, id, { action: "approve" })).toMatchObject({ ok: false });
+        expect(await status(id)).toBe(after);
+      }
+      c.providers.email.send = send;
+      expect(c.providers.email.sent).toEqual([]);
+    });
+
+    test("a refusal that cannot be saved is an answer to the owner, not a crash", async () => {
+      const { c, id } = await drafted("Hi Priya, Sam can come Monday at 8.");
+      c.providers.sms.send = async () => { throw new NotSent("refused"); };
+      let calls = 0;
+      const flaky: Db = { ...db, as: (actor, fn) => (++calls === 2 ? Promise.reject(new Error("database down")) : db.as(actor, fn)) };
+      expect(await decideDraft({ ...c, db: flaky }, owner, id, { action: "approve" })).toMatchObject({ ok: false });
+      expect(await status(id)).toBe("sending");
+    });
   });
 
   test("an approval is logged in the approving owner's business, not a default one", async () => {
@@ -245,7 +398,7 @@ describe("drafts and approvals", () => {
     const waiting = await createDraft(c, { customerId: priya.id, body: "Sorry Priya, Sam is running late." });
     const failed = await createDraft(ctx(), { customerId: priya.id, body: "Sorry Priya, Sam is on his way." });
     const send = c.providers.sms.send;
-    c.providers.sms.send = async () => { throw new Error("carrier down"); };
+    c.providers.sms.send = async () => { throw new NotSent("carrier refused"); };
     expect((await decideDraft(c, owner, failed.id!, { action: "approve" })).ok).toBe(false);
     c.providers.sms.send = send;
     await setRules({ presets: ["no-apology"] });

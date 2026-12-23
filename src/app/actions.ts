@@ -49,7 +49,8 @@ export async function decideAction(form: FormData) {
   const actor = await requireActor();
   const ctx = await context();
   const id = String(form.get("id") ?? "");
-  const action = form.get("action") === "reject" ? "reject" : "approve";
+  const asked = form.get("action");
+  const action = asked === "reject" || asked === "went_out" || asked === "not_out" ? asked : "approve";
   const edited = form.get("body");
   const original = String(form.get("original") ?? "");
   const body = typeof edited === "string" && edited.trim() && edited.trim() !== original.trim() ? edited : undefined;

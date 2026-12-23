@@ -6,17 +6,19 @@
 // is recorded on the draft (drafts.overridden) per check. Approving a text sends it to the customer and
 // logs the message; approving the morning briefing emails it to the team. Every step lands in the audit
 // log under the actor who took it.
+import { randomUUID } from "node:crypto";
 import type { Actor, Db, Tx } from "@/db";
 import { decryptField } from "@/db/crypto";
-import type { Providers } from "@/providers";
+import { NotSent, type Providers } from "@/providers";
 import { checkRules, parseMessageRules, type MessageRules } from "./rules";
 import { reviewText, type Review } from "./review";
 import { reviewInThread, type ThreadReview, type Turn } from "./thread";
 import { checkClaims, checkFacts, trustedLinks, type FactFlag, type Source } from "./facts";
 
 export type ApprovalCtx = { db: Db; key: Buffer; businessId: string; providers: Providers };
-type Decision = { action: "approve" | "reject"; body?: string; confirm?: boolean };
-type DecideResult = { ok: true; status: "sent" | "rejected" } | { ok: false; reasons: string[]; confirm?: true };
+/** "went_out" and "not_out" settle a stuck send: the owner checked whether it reached the customer. */
+type Decision = { action: "approve" | "reject" | "went_out" | "not_out"; body?: string; confirm?: boolean };
+type DecideResult = { ok: true; status: "sent" | "rejected" | "pending" } | { ok: false; reasons: string[]; confirm?: true };
 export type DraftReview = Review & { thread?: ThreadReview; facts?: FactFlag[] };
 
 /** Everything that makes the owner confirm before sending: thread flags and fact flags, with rule ids. */
@@ -24,6 +26,8 @@ export function draftFlags(review: DraftReview | null | undefined): { rule: stri
   const thread = review?.thread?.verdict === "flag" ? review.thread.findings.map((f) => ({ rule: `thread:${f.rule}`, reason: f.reason })) : [];
   return [...thread, ...(review?.facts ?? []).map((f) => ({ rule: `fact:${f.rule}`, reason: f.reason }))];
 }
+/** SQL: this send never got an answer. The provider calls give up long before two minutes. */
+export const STUCK = `(d.status = 'sending' and d.sending_since < now() - interval '2 minutes')`;
 type Outbox = { kind: "text"; to: string; customerId: string; body: string } | { kind: "briefing"; to: string[]; body: string };
 
 /** The business's own style rules for customer texts (businesses.message_rules), read under row-level security.
@@ -67,12 +71,24 @@ export async function decideDraft(ctx: ApprovalCtx, actor: Actor, id: string, de
   if (actor.role !== "owner") return { ok: false, reasons: ["only the owner can approve"] };
 
   const step1 = await ctx.db.as(actor, async (tx) => {
-    const [d] = await tx.query<{ status: string; kind: string; body: string; phone_enc: string | null; customer_id: string; review: DraftReview | null; sources: Source[] | null }>(
-      `select d.status, d.kind, d.body, c.phone_enc, d.customer_id, d.review, d.sources from drafts d left join customers c on c.id = d.customer_id where d.id = $1 for update of d`,
+    const [d] = await tx.query<{ status: string; kind: string; body: string; phone_enc: string | null; customer_id: string; review: DraftReview | null; sources: Source[] | null; stuck: boolean; send_id: string | null }>(
+      `select d.status, d.kind, d.body, c.phone_enc, d.customer_id, d.review, d.sources, ${STUCK} as stuck, d.send_id from drafts d left join customers c on c.id = d.customer_id where d.id = $1 for update of d`,
       [id],
     );
     if (!d) return { ok: false as const, reasons: ["draft not found"] };
-    // "approved" means the owner said yes but the send failed: approving again retries it as it was.
+    if (d.status === "sending" && !d.stuck) return { ok: false as const, reasons: ["already being sent"] };
+    if (decision.action === "went_out" || decision.action === "not_out") {
+      if (!d.stuck) return { ok: false as const, reasons: ["not waiting on an answer"] };
+      if (decision.action === "went_out") {
+        await recordSent(tx, actor.businessId, id, d.send_id, d);
+        return { ok: true as const, status: "sent" as const };
+      }
+      // A plain draft again: every check runs before it can be sent, and it can be edited or rejected.
+      await tx.query(`update drafts set status = 'pending', sending_since = null, send_id = null, decided_by = null, decided_at = null, overridden = null where id = $1`, [id]);
+      return { ok: true as const, status: "pending" as const };
+    }
+    if (d.stuck) return { ok: false as const, reasons: ["it may have gone out already; say whether it did first"] };
+    // "approved" means the owner said yes but the provider refused it: approving again retries it as it was.
     const retry = d.status === "approved" && decision.action === "approve" && decision.body === undefined;
     if (d.status !== "pending" && !retry) return { ok: false as const, reasons: ["already decided"] };
 
@@ -108,6 +124,7 @@ export async function decideDraft(ctx: ApprovalCtx, actor: Actor, id: string, de
     let out: Outbox;
     if (d.kind === "briefing") {
       const team = await tx.query<{ email_enc: string | null }>(`select email_enc from people`);
+      if (!team.some((p) => p.email_enc)) return { ok: false as const, reasons: ["no team email on file"] };
       out = { kind: "briefing", to: team.flatMap((p) => (p.email_enc ? [decryptField(p.email_enc, ctx.key)] : [])), body };
     } else {
       if (!d.phone_enc) return { ok: false as const, reasons: ["no phone on file"] };
@@ -115,28 +132,49 @@ export async function decideDraft(ctx: ApprovalCtx, actor: Actor, id: string, de
     }
     // "Send anyway" is recorded per check, so the override rate shows which checks are noise.
     const overridden = flags.length ? [...new Set(flags.map((f) => f.rule))] : null;
-    if (!retry) {
-      await tx.query(`update drafts set status = 'approved', body = $2, decided_by = $3, decided_at = now(), overridden = $4, review = $5 where id = $1`, [
-        id, body, actor.id, overridden, review,
+    // Claimed before anything is sent. The row is locked, so of two taps only one gets here.
+    const sendId = randomUUID();
+    if (retry) await tx.query(`update drafts set status = 'sending', sending_since = clock_timestamp(), send_id = $2 where id = $1`, [id, sendId]);
+    else {
+      await tx.query(`update drafts set status = 'sending', sending_since = clock_timestamp(), send_id = $6, body = $2, decided_by = $3, decided_at = now(), overridden = $4, review = $5 where id = $1`, [
+        id, body, actor.id, overridden, review, sendId,
       ]);
     }
-    return { ok: true as const, status: "approved" as const, out };
+    return { ok: true as const, status: "sending" as const, out, sendId };
   });
 
-  if (!step1.ok || step1.status === "rejected") return step1;
-  const out = step1.out;
+  if (!step1.ok || step1.status !== "sending") return step1;
+  const { out, sendId } = step1;
 
-  // Sending happens after the approval commits, so a send failure leaves an approved draft to retry,
-  // never a sent message without a record.
+  // Sent after the claim commits. A refusal puts the draft back to retry. Anything else (a timeout, a
+  // dropped connection, a save that failed after the send) leaves it "sending" for the owner to settle.
+  // The briefing is one email to the whole team, so it is all sent or all refused.
+  let refused = false;
   try {
     if (out.kind === "text") await ctx.providers.sms.send({ to: out.to, body: out.body });
-    else for (const to of out.to) await ctx.providers.email.send({ to, subject: "Today's briefing", text: out.body });
-  } catch {
-    return { ok: false, reasons: ["send failed; tap approve again to retry"] };
+    else await ctx.providers.email.send({ to: out.to, subject: "Today's briefing", text: out.body });
+  } catch (e) {
+    if (!(e instanceof NotSent)) return { ok: false, reasons: [UNKNOWN] };
+    refused = true;
   }
-  await ctx.db.as(actor, async (tx) => {
-    await tx.query(`update drafts set status = 'sent' where id = $1`, [id]);
-    if (out.kind === "text") await tx.query(`insert into messages (business_id, customer_id, direction, body) values ($1, $2, 'out', $3)`, [actor.businessId, out.customerId, out.body]);
-  });
-  return { ok: true, status: "sent" };
+  try {
+    if (!refused) {
+      const saved = await ctx.db.as(actor, (tx) => recordSent(tx, actor.businessId, id, sendId, { kind: out.kind, customer_id: out.kind === "text" ? out.customerId : null, body: out.body }));
+      return saved ? { ok: true, status: "sent" } : { ok: false, reasons: ["it went out, but this draft was already settled by hand"] };
+    }
+    await ctx.db.as(actor, (tx) => tx.query(`update drafts set status = 'approved', sending_since = null, send_id = null where id = $1 and send_id = $2`, [id, sendId]));
+    return { ok: false, reasons: ["send failed; tap approve again to retry"] };
+  } catch {
+    return { ok: false, reasons: [UNKNOWN] };
+  }
+}
+
+const UNKNOWN = "no answer on whether it went out; check back in two minutes";
+
+/** The draft and the customer's thread, saved together. Only the attempt that sent it can save it: once the
+ *  owner settles a stuck send, a late save changes nothing and returns false. */
+async function recordSent(tx: Tx, businessId: string, id: string, sendId: string | null, d: { kind: string; customer_id: string | null; body: string }) {
+  const saved = await tx.query(`update drafts set status = 'sent', sending_since = null, send_id = null where id = $1 and send_id = $2 returning id`, [id, sendId]);
+  if (saved.length && d.kind === "text") await tx.query(`insert into messages (business_id, customer_id, direction, body) values ($1, $2, 'out', $3)`, [businessId, d.customer_id, d.body]);
+  return saved.length > 0;
 }

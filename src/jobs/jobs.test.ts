@@ -100,7 +100,8 @@ describe("morning briefing", () => {
     const [d] = await rows<{ id: string }>(`select id from drafts where kind = 'briefing' and status = 'pending'`);
     expect(await decideDraft(c, owner, d.id, { action: "approve" })).toEqual({ ok: true, status: "sent" });
     expect(c.providers.sms.sent).toEqual([]);
-    expect(c.providers.email.sent.map((m) => m.to).sort()).toEqual(["jordan@brightwater.example", "sam@brightwater.example"]);
+    expect(c.providers.email.sent).toHaveLength(1);
+    expect([...c.providers.email.sent[0].to].sort()).toEqual(["jordan@brightwater.example", "sam@brightwater.example"]);
   });
 });
 
