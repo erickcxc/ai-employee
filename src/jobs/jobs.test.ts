@@ -105,6 +105,31 @@ describe("morning briefing", () => {
   });
 });
 
+describe("a caller's words in the briefing", () => {
+  test("a price or a link in a summary drops that line's details, never the briefing", async () => {
+    const [c] = await rows<{ id: string }>(`select id from customers limit 1`);
+    const ids: string[] = [];
+    for (const title of ["wants it fixed for ninety bucks", "see https://bad.example/pay", "Burst pipe in the basement"]) {
+      const [j] = await db.admin.query<{ id: string }>(`insert into jobs (business_id, customer_id, title, status, urgent) values ($1, $2, $3, 'lead', true) returning id`, [BRIGHTWATER, c.id, title]);
+      ids.push(j.id);
+    }
+    // A booked visit whose title carries a link: the time stays, the details go.
+    const [v] = await db.admin.query<{ id: string }>(`insert into jobs (business_id, customer_id, title, status) values ($1, $2, 'www.bad.example', 'scheduled') returning id`, [BRIGHTWATER, c.id]);
+    const [slot] = await db.admin.query<{ id: string }>(`insert into slots (business_id, starts_at, ends_at, status, job_id) values ($1, '2026-11-25T15:00:00Z', '2026-11-25T17:00:00Z', 'booked', $2) returning id`, [BRIGHTWATER, v.id]);
+    const r = await buildBriefing({ ...ctx(), now: () => new Date("2026-11-25T11:00:00Z") });
+    expect(r.created).toBe(true);
+    const [d] = await rows<{ body: string }>(`select body from drafts where id = $1`, [r.draftId]);
+    expect(d.body).not.toMatch(/ninety bucks|bad\.example/);
+    expect(d.body.match(/Urgent: a lead is waiting, details in the app/g)).toHaveLength(2);
+    expect(d.body).toContain("(Burst pipe in the basement)");
+    expect(d.body).toContain("- 10 AM to 12 PM: details in the app");
+    await db.admin.query(`delete from slots where id = $1`, [slot.id]);
+    ids.push(v.id);
+    await db.admin.query(`delete from drafts where id = $1`, [r.draftId]);
+    await db.admin.query(`delete from jobs where id = any($1)`, [ids]);
+  });
+});
+
 describe("briefing edits", () => {
   test("the owner can edit a long briefing before sending; the text-length rule is for texts only", async () => {
     const c = ctx();
@@ -112,6 +137,18 @@ describe("briefing edits", () => {
     const long = `Good morning, Sam.\n${"- 9 to 11 AM: a visit with plenty of notes about the job\n".repeat(8)}`;
     expect(long.length).toBeGreaterThan(320);
     expect(await decideDraft(c, owner, r.draftId!, { action: "approve", body: long })).toEqual({ ok: true, status: "sent" });
+  });
+});
+
+describe("a briefing is checked one line at a time", () => {
+  const edit = async (day: string, body: string) => {
+    const r = await buildBriefing({ ...ctx(), now: () => new Date(`${day}T11:00:00Z`) });
+    return decideDraft(ctx(), owner, r.draftId!, { action: "approve", body });
+  };
+
+  test("two harmless lines never add up to a price, and a price on one line is still refused", async () => {
+    expect(await edit("2026-11-26", "- 9 to 11 AM: Dana Ruiz, asked what a new heater costs\n2 replies waiting for your OK.")).toEqual({ ok: true, status: "sent" });
+    expect(await edit("2026-11-27", "Good morning, Sam.\nTell Dana it costs 450.")).toEqual({ ok: false, reasons: ["mentions a price"] });
   });
 });
 

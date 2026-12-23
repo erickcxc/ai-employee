@@ -117,7 +117,9 @@ export async function decideDraft(ctx: ApprovalCtx, actor: Actor, id: string, de
       // Briefings go to the team by email, so the text-length rule does not apply to them.
       // The business's style rules are for customer texts, so they apply to text drafts only.
       const business = d.kind === "text" ? await messageRules(tx) : undefined;
-      const reasons = checkRules(body, trustedLinks(d.sources ?? []), business).reasons.filter((r) => !(d.kind === "briefing" && r === "too long"));
+      // A briefing is a list, checked a line at a time as it was built, so two harmless lines never add up to a price.
+      const parts = d.kind === "briefing" ? body.split("\n") : [body];
+      const reasons = [...new Set(parts.flatMap((p) => checkRules(p, trustedLinks(d.sources ?? []), business).reasons))].filter((r) => !(d.kind === "briefing" && r === "too long"));
       if (reasons.length) return { ok: false as const, reasons };
     }
 
