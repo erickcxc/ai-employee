@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFi
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const COMMIT = "6b8fe63ea7ca6866baf11fec8e4825b2f46e434b";
+export const COMMIT = "5bbcba223e500180fc175a3c4a7d802797309fb3";
 const SOURCE = `https://codeload.github.com/erickcxc/ai-employee/tar.gz/${COMMIT}`;
 
 /** .env.example with its two local secrets filled in. Every other value is left for the owner. */

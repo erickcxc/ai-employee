@@ -20,8 +20,16 @@ the people and process side of an audit stays with the company that runs it.
 
 ## Quick start
 
-Needs [Bun](https://bun.sh). Runs locally with no keys: the database is in-process and every outside
-service is faked.
+Needs [Bun](https://bun.sh) and Node 20 or newer. Runs locally with no keys: the database is
+in-process and every outside service is faked.
+
+```sh
+npm create ai-employee@latest my-employee
+cd my-employee
+bun dev
+```
+
+To work on ai-employee itself, clone this repo and run:
 
 ```sh
 bun install
