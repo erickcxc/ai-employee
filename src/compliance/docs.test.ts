@@ -19,6 +19,8 @@ const allDocs = () => {
   walk(DOCS);
   return out;
 };
+// These cite files and tests the same way, so they are held to the same rule.
+const citingDocs = () => [...allDocs(), "AGENTS.md", "CONTRIBUTING.md"];
 
 // A test is cited as `path/to/file.test.ts` "the test's exact name".
 const TEST_REF = /`([\w./-]+\.test\.ts)` "([^"]+)"/g;
@@ -46,7 +48,7 @@ describe("the compliance docs", () => {
   test("every test they cite exists, by file and exact name", () => {
     const missing: string[] = [];
     let cited = 0;
-    for (const doc of allDocs()) {
+    for (const doc of citingDocs()) {
       for (const [, file, name] of read(doc).matchAll(TEST_REF)) {
         cited++;
         if (!existsSync(file) || !read(file).includes(`test("${name}"`)) missing.push(`${doc}: ${file} "${name}"`);
@@ -58,10 +60,20 @@ describe("the compliance docs", () => {
 
   test("every file they cite exists", () => {
     const missing: string[] = [];
-    for (const doc of allDocs()) {
+    for (const doc of citingDocs()) {
       for (const [, file] of read(doc).matchAll(FILE_REF)) if (!existsSync(file)) missing.push(`${doc}: ${file}`);
     }
     expect(missing).toEqual([]);
+  });
+
+  test("every command the guides give is a real script or file", () => {
+    const scripts = JSON.parse(read("package.json")).scripts;
+    for (const doc of ["AGENTS.md", "CONTRIBUTING.md"]) {
+      // `bun install` and `bun test` are Bun's own. The rest are package scripts or files in scripts/.
+      const given = [...read(doc).matchAll(/\bbun (?:run )?([\w:./-]+)/g)].map((m) => m[1]).filter((c) => !["install", "test"].includes(c));
+      expect(given).not.toEqual([]);
+      expect(given.filter((c) => !scripts[c] && !(c.startsWith("scripts/") && existsSync(c)))).toEqual([]);
+    }
   });
 
   test("the data inventory covers every table in the schema", () => {
