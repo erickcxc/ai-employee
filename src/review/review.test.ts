@@ -26,6 +26,47 @@ describe("rules in code (run before any model)", () => {
   });
 });
 
+describe("the price rule", () => {
+  test.each([
+    "Replacing it will be 1,800 all in.",
+    "It's four hundred fifty for the visit.",
+    "Around 2k for the heater.",
+    "A new one runs 1,800.",
+    "It costs about 450",
+    "That one is 450 flat.",
+    "We charge 90 to come out.",
+    "The repair costs 200 to 300.",
+    "A new heater runs 1,800-2,000 installed.",
+    "Most of them run 200 to 300.",
+    "We charge 90 to 120 to come out.",
+    "It costs 450: parts and labor.",
+    "The visit costs 90 min of labor.",
+    "It costs about  450.",
+    "About two grand for the whole job.",
+    "A couple hundred all in.",
+    "Replacing it will be 1,800\nall in.",
+    "It's four hundred fifty\nfor the visit.",
+    "A drain clearing runs 75-95.",
+    "It runs 12 to 15.",
+  ])("blocks %p", (text) => expect(checkRules(text).reasons).toContain("mentions a price"));
+
+  test.each([
+    "Sam runs 15 minutes late.",
+    "His route runs 9 to 11 on Tuesday.",
+    "The line runs 40 feet to the street.",
+    "Sam can come Thursday 9 to 11 with 3 shutoff valves.",
+    "It holds a hundred gallons.",
+    "The tank holds a hundred gallons for the house.",
+    "Sam will be at 500 Grand Ave for the repair.",
+    "Sam is coming from Grand Rapids for the install.",
+    "We are at 221 Flat Rock Rd.",
+    "Sam ran a 5k Saturday.",
+    "The office line runs 9am to 5pm.",
+    "Most houses run 60 psi.",
+    "Our number is 217-555-0100.",
+  ])("lets %p through", (text) => expect(checkRules(text).reasons).toEqual([]));
+});
+
 describe("each business's own message rules", () => {
   const all = parseMessageRules({ presets: ["no-dashes", "no-emojis", "no-apology", "no-filler", "no-recording-notice"], banned: ["No Worries"] });
 

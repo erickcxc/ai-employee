@@ -196,15 +196,16 @@ export async function buildBriefing(ctx: JobCtx): Promise<{ created: boolean; dr
 
     const time = (v: { starts_at: Date; ends_at: Date }) => slotLabel(new Date(v.starts_at), new Date(v.ends_at), biz.timezone).split(", ").slice(2).join(", ");
     const waiting = Number(n);
+    // A caller's own words reach this email (names, summaries). A line that breaks a rule, such as one with
+    // a link or a price, loses its details. The briefing itself always goes to the owner.
+    const fit = (line: string, short: string) => (checkRules(line).reasons.some((r) => r !== "too long") ? short : line);
     const lines = [
       `Good morning, ${FACTS.owner}.`,
-      visits.length ? `Today:\n${visits.map((v) => `- ${time(v)}: ${v.customer}, ${v.job}`).join("\n")}` : "No visits booked today.",
+      visits.length ? `Today:\n${visits.map((v) => fit(`- ${time(v)}: ${v.customer}, ${v.job}`, `- ${time(v)}: details in the app`)).join("\n")}` : "No visits booked today.",
       waiting ? `${waiting} ${waiting === 1 ? "reply" : "replies"} waiting for your OK.` : "",
-      ...urgent.map((u) => `Urgent: ${u.customer} (${u.job})`),
+      ...urgent.map((u) => fit(`Urgent: ${u.customer} (${u.job})`, "Urgent: a lead is waiting, details in the app")),
     ].filter(Boolean);
     const body = lines.join("\n");
-    // The team gets it by email, so the text-length rule does not apply; every other rule does.
-    if (checkRules(body).reasons.some((r) => r !== "too long")) return { created: false };
     const [d] = await tx.query<{ id: string }>(
       `insert into drafts (business_id, kind, body, status, created_by, created_at) values ($1, 'briefing', $2, 'pending', 'agent:briefing', $3) returning id`,
       [ctx.businessId, body, now],
