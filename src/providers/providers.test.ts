@@ -28,8 +28,18 @@ describe("providers", () => {
   });
 
   test("live SMS stays off unless explicitly enabled, so nothing reaches a real phone by accident", () => {
-    const p = providers({ PROVIDERS: "live", OPENAI_API_KEY: "test" });
-    expect(p.sms.kind).toBe("fake");
+    // Twilio is fully set up here: only SMS_LIVE=1 may turn it on.
+    const twilio = { PROVIDERS: "live", OPENAI_API_KEY: "test", TWILIO_ACCOUNT_SID: "AC-test", TWILIO_AUTH_TOKEN: "test", TWILIO_FROM_NUMBER: "+12175550100" };
+    for (const SMS_LIVE of [undefined, "", "0", "true"]) expect(providers({ ...twilio, SMS_LIVE }).sms.kind).toBe("fake");
+    expect(providers({ ...twilio, SMS_LIVE: "1" }).sms.kind).toBe("live");
+  });
+
+  test("live mode with no email provider refuses every email, so nothing is marked sent that was not", async () => {
+    const live = { PROVIDERS: "live", OPENAI_API_KEY: "test" };
+    // Half set up counts as not set up, and does not stop the rest of the app.
+    for (const half of [{}, { RESEND_API_KEY: "test" }, { EMAIL_FROM: "mike@brightwater.example" }]) expect(providers({ ...live, ...half }).email.kind).toBe("off");
+    const { email } = providers(live);
+    await expect(email.send({ to: "sam@brightwater.example", subject: "hi", text: "hi" })).rejects.toBeInstanceOf(NotSent);
   });
 
   test("only an answer that refuses the message counts as not sent; a server error or a dropped line does not", async () => {

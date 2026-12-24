@@ -1,7 +1,7 @@
 import { requestLoginAction } from "@/app/actions";
 import { context } from "@/server/context";
 
-const ERRORS: Record<string, string> = { expired: "That link expired or was already used. Ask for a new one.", limit: "Too many tries. Wait a few minutes." };
+const ERRORS: Record<string, string> = { expired: "That link expired or was already used. Ask for a new one.", limit: "Too many tries. Wait a few minutes.", email: "Sign-in email is not set up on this server. Set RESEND_API_KEY and EMAIL_FROM." };
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ sent?: string; error?: string }> }) {
   const { sent, error } = await searchParams;

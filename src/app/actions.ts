@@ -18,6 +18,7 @@ export async function requestLoginAction(form: FormData) {
   const ctx = await context();
   const email = String(form.get("email") ?? "");
   if (!ctx.limitLogins(`login:${await ip()}`)) redirect("/login?error=limit");
+  if (ctx.providers.email.kind === "off") redirect("/login?error=email");
   const before = ctx.providers.email.sent.length;
   await requestLogin(ctx.auth, email);
   // Local mode sends no email: open the link straight away instead.

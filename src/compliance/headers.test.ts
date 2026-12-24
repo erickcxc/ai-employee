@@ -12,3 +12,18 @@ test("every response is HTTPS only, cannot be framed or sniffed, and only this s
   expect(h["Permissions-Policy"]).toBe("microphone=(self), camera=(), geolocation=()");
   expect(config.poweredByHeader).toBe(false);
 });
+
+test("the content policy is exactly this one, so widening it is a decision someone reviews", async () => {
+  const [{ headers }] = await config.headers!();
+  expect(headers.find((x) => x.key === "Content-Security-Policy")!.value.split("; ")).toEqual([
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ]);
+});

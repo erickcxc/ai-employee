@@ -1,13 +1,15 @@
 // Sign-in for the team app (SOC 2 CC6.1, CC6.2). A person asks for a link by email; the link is single
 // use, expires in 15 minutes and only its hash is stored. Using it opens a server-side session (12
 // hours) held in a signed cookie; signing out revokes it on the server. Unknown emails get the same
-// answer as known ones, so the form cannot be used to find accounts.
+// answer as known ones, just as fast, so the form cannot be used to find accounts.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Actor, Db } from "@/db";
 import { emailHash } from "@/db/crypto";
 import type { Providers } from "@/providers";
 
-export type AuthCtx = { db: Db; key: Buffer; secret: string | undefined; baseUrl: string; providers: Providers; now: () => Date };
+export type AuthCtx = { db: Db; key: Buffer; secret: string | undefined; baseUrl: string; providers: Providers; now: () => Date;
+  /** Runs a task after the response is sent. Without it the task runs first (local mode and tests). */
+  later?: (task: () => Promise<unknown>) => void };
 
 export const COOKIE = "ae_session";
 export const SESSION_MS = 12 * 3_600_000;
@@ -21,9 +23,15 @@ function secretOf(ctx: AuthCtx) {
 }
 const sign = (ctx: AuthCtx, v: string) => createHmac("sha256", secretOf(ctx)).update(`session:${v}`).digest("base64url");
 
+/** The lookup and the email both happen after the answer, so its timing says nothing about the address. */
 export async function requestLogin(ctx: AuthCtx, email: string): Promise<void> {
   const clean = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean) || clean.length > 254) return;
+  if (ctx.later) ctx.later(() => sendLink(ctx, clean));
+  else await sendLink(ctx, clean);
+}
+
+async function sendLink(ctx: AuthCtx, clean: string): Promise<void> {
   const token = randomBytes(32).toString("base64url");
   const found = await ctx.db.asAuth(async (tx) => {
     const [p] = await tx.query<{ id: string }>(`select id from people where email_hash = $1`, [emailHash(clean, ctx.key)]);
