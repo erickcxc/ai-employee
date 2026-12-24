@@ -1,5 +1,5 @@
 // bun run eval:knowledge: runs evals/knowledge/cases.json and writes results.json (every case, the
-// totals and real trace rows) and results.md (the same, readable). Both are deterministic with the fake
+// totals and real trace rows) and results.md (the same, readable). Both are deterministic with the test
 // embedder; a test fails if they drift from the code. Latency varies per machine, so it is printed only.
 //
 // bun run eval:knowledge --live: the same cases on real text-embedding-3-small vectors. Texts already

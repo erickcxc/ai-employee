@@ -17,7 +17,7 @@ describe("providers", () => {
     expect(p.voice.started).toHaveLength(1);
   });
 
-  test("fake model answers come from a script, so tests are repeatable", async () => {
+  test("the model's answers come from a script, so tests are repeatable", async () => {
     const p = providers({ PROVIDERS: "fake" }, { llm: [{ verdict: "pass", reasons: [] }] });
     expect(await p.llm.json({ system: "s", user: "u" })).toEqual({ verdict: "pass", reasons: [] });
     await expect(p.llm.json({ system: "s", user: "u" })).rejects.toThrow("no scripted answer");

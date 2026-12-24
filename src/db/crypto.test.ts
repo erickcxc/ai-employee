@@ -32,7 +32,7 @@ describe("field encryption", () => {
     expect(lookupHash("+1 (555) 010-0142", key)).not.toContain("555");
   });
 
-  test("live mode requires a 32-byte key; local fake mode uses a fixed dev key", () => {
+  test("live mode requires a 32-byte key; local synthetic mode uses a fixed dev key", () => {
     expect(() => fieldKey({ PROVIDERS: "live" })).toThrow("FIELD_KEY");
     expect(() => fieldKey({ PROVIDERS: "live", FIELD_KEY: "c2hvcnQ=" })).toThrow("32 bytes");
     expect(fieldKey({ PROVIDERS: "fake" }).length).toBe(32);

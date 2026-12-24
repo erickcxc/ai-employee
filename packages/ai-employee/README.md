@@ -1,7 +1,7 @@
 # ai-employee
 
-An open-source AI employee for a service business: he answers calls, books visits and drafts texts,
-and nothing reaches a customer until the owner approves it.
+An open-source AI employee for a service business: he answers calls in the browser, books visits
+and drafts texts, and no text reaches a customer until the owner approves it.
 
 ```sh
 npx ai-employee my-employee

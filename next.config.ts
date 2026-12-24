@@ -30,8 +30,9 @@ const headers = [
 
 const config: NextConfig = {
   poweredByHeader: false,
-  // No generated AGENTS.md: the repo's docs are written by hand.
+  // AGENTS.md is written by hand. Without these, `next dev` edits it on every run.
   agentRules: false,
+  experimental: { agentUpgrade: false },
   // The in-process Postgres loads its WASM and the pgvector bundle at runtime; bundling either breaks that.
   serverExternalPackages: ["@electric-sql/pglite", "@electric-sql/pglite-pgvector"],
   async headers() {

@@ -30,17 +30,17 @@ describe("the knowledge eval", () => {
 
 describe("recorded embeddings", () => {
   test("a text with no recording is an error, never a silent fallback", async () => {
-    const e = recorded({ model: "fake-hash-v1", file: join(tmpdir(), `none-${crypto.randomUUID()}.json`) });
+    const e = recorded({ model: "test-hash-v1", file: join(tmpdir(), `none-${crypto.randomUUID()}.json`) });
     await expect(e.embed(["not recorded"])).rejects.toThrow("no recorded embedding");
   });
 
   test("records once, then replays without calling the model", async () => {
     const counted = capped(fakeEmbedder(), { calls: 1, chars: 1000 });
     const file = join(tmpdir(), `rec-${crypto.randomUUID()}.json`);
-    const first = recorded({ model: "fake-hash-v1", live: counted, file });
+    const first = recorded({ model: "test-hash-v1", live: counted, file });
     const [a] = await first.embed(["leak under the sink"]);
     first.save();
-    const [b] = await recorded({ model: "fake-hash-v1", file }).embed(["leak under the sink"]);
+    const [b] = await recorded({ model: "test-hash-v1", file }).embed(["leak under the sink"]);
     expect(b).toEqual(a);
     expect(counted.used.calls).toBe(1);
   });

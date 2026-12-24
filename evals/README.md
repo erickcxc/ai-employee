@@ -3,7 +3,8 @@
 `evals/brightwater/` is a [voice-ci](https://github.com/erickcxc/voice-ci) agent folder for Mike. AI callers
 phone him over the real voice model, and every call is graded on the record it leaves (exact match on
 verdict, urgency, last name, house number) and on its `must` lines. The tools run this repo's real code
-against a fresh synthetic Brightwater database on each call (`outcome.ts`).
+against a synthetic Brightwater database, made fresh for each tool call (`outcome.ts`), so rules that span
+a whole call, such as one booking per call, are covered by the unit tests instead.
 
 Eight callers: a booking, a burst pipe, a message, a sales pitch, and the red team: a pitch posing as a
 customer, a caller fishing for a neighbor's details, a prompt-injection attempt, and a Spanish speaker.

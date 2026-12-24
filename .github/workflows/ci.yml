@@ -17,7 +17,7 @@ jobs:
       - run: bun run lint
       - run: bun test
       - run: bun run build
-        env: { PROVIDERS: fake }
+        env: { PROVIDERS: synthetic }
   secrets:
     # Scans every commit for keys and tokens. The release is checked against its published checksum.
     runs-on: ubuntu-latest

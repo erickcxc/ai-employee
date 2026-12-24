@@ -750,7 +750,7 @@
       "F3"
     ],
     "min_coverage": 0.25,
-    "embedder": "fake-hash-v1 (cosine computed and logged; nearest-neighbour search, fusion and the cosine gate need a real model)"
+    "embedder": "test-hash-v1 (cosine computed and logged; nearest-neighbour search, fusion and the cosine gate need a real model)"
   },
   "traces": {
     "good_hit": {
