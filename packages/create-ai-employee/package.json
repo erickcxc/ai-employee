@@ -1,6 +1,6 @@
 {
   "name": "create-ai-employee",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Sets up ai-employee, an open-source AI employee for a service business, with sample data and no keys.",
   "license": "MIT",
   "author": "AI by Erick",

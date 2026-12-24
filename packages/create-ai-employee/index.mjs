@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFi
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const COMMIT = "5bbcba223e500180fc175a3c4a7d802797309fb3";
+export const COMMIT = "d0502aa394402ad1c9930564b2327513a723aadc";
 const SOURCE = `https://codeload.github.com/erickcxc/ai-employee/tar.gz/${COMMIT}`;
 
 /** .env.example with its two local secrets filled in. Every other value is left for the owner. */
@@ -62,7 +62,7 @@ export async function create(target, { download, run, has, say } = system) {
     say(`\n"bun ${step.join(" ")}" failed. The project is in ${dir}: fix the error above and run it again there.`);
     return 1;
   }
-  say(`\nReady. No keys needed: every outside service is faked.\n\n  ${start.join("\n  ")}\n\nOpen http://localhost:3000 and choose Team app sign in. The sample owner is sam@brightwater.example`);
+  say(`\nReady. No keys needed: every outside service is synthetic.\n\n  ${start.join("\n  ")}\n\nOpen http://localhost:3000 and choose Team app sign in. The sample owner is sam@brightwater.example`);
   return 0;
 }
 
