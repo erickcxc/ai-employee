@@ -1,8 +1,9 @@
 // Every outside service Mike touches sits behind one of these interfaces, so the whole system runs
-// locally on fakes (PROVIDERS=fake) and swaps to real services with env vars alone. Live mode fails
+// locally on synthetic ones (PROVIDERS=synthetic) and swaps to real services with env vars alone. Live mode fails
 // closed: a missing key is an error naming the variable, never a silent fallback. Live SMS needs its
 // own switch (SMS_LIVE=1), so a test run can never text a real phone.
 
+import { synthetic } from "@/server/mode";
 import { claudeLlm } from "./claude";
 import { gmailInbox } from "./gmail";
 
@@ -179,7 +180,7 @@ export function fakeEmbedder(): Embedder {
     if (!norm) v[0] = 1;
     return norm ? v.map((x) => x / norm) : v;
   };
-  return { kind: "fake", model: "fake-hash-v1", dims: EMBED_DIMS, embed: async (texts) => texts.map(one) };
+  return { kind: "fake", model: "test-hash-v1", dims: EMBED_DIMS, embed: async (texts) => texts.map(one) };
 }
 
 const OPENAI = "https://api.openai.com/v1";
@@ -300,9 +301,8 @@ function textModel(env: Env, openaiKey: string): Llm {
 }
 
 export function providers(env: Env = process.env, script: Script = {}): Providers {
-  const mode = env.PROVIDERS ?? "fake";
-  if (mode === "fake") return { voice: fakeVoice(), llm: fakeLlm(script.llm), sms: fakeSms(), email: fakeEmail(), embedder: fakeEmbedder(), inbox: fakeInbox() };
-  if (mode !== "live") throw new Error(`PROVIDERS must be "fake" or "live", got "${mode}"`);
+  if (synthetic(env)) return { voice: fakeVoice(), llm: fakeLlm(script.llm), sms: fakeSms(), email: fakeEmail(), embedder: fakeEmbedder(), inbox: fakeInbox() };
+  if (env.PROVIDERS !== "live") throw new Error(`PROVIDERS must be "synthetic" or "live", got "${env.PROVIDERS}"`);
 
   const key = need(env, "OPENAI_API_KEY");
   return {

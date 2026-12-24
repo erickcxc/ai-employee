@@ -10,7 +10,7 @@ time. A codebase cannot pass an audit or hold a certificate on its own, and noth
 claims to.
 
 What this repo gives a company that runs it:
-- **Controls built in.** Row-level security, least-privilege roles, encrypted contact details, an append-only hash-chained audit log, one-time sign-in links and revocable sessions, signed call tokens, rate limits, a human approval gate on everything a customer sees, scheduled deletion, a tested restore.
+- **Controls built in.** Row-level security, least-privilege roles, encrypted contact details, an append-only hash-chained audit log, one-time sign-in links and revocable sessions, signed call tokens, rate limits, a human approval gate on every text to a customer, scheduled deletion, a tested restore.
 - **Evidence an auditor can check.** Every control in `docs/compliance/controls.md` names the file that implements it and the test that proves it. `src/compliance/docs.test.ts` fails CI if any of those references breaks.
 - **Templates for the rest.** Policies, a risk register, a data inventory, a subprocessor list and a restore runbook, ready to adopt.
 

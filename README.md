@@ -10,8 +10,13 @@
   <img alt="Animated: customers call the sample plumbing business. Mike checks openings, books the visit or searches the knowledge docs, and drafts a follow-up text. Mike declines sales calls and drafts nothing for them. Each draft is checked by code rules and a review model, the fact check flags anything unsupported, then it waits for the owner's Send before it reaches the customer." src="docs/assets/hero-banner-light.svg" width="100%">
 </picture>
 
-An open-source AI employee. Mike answers the phone, books the visit, writes the follow-up text and
-the morning briefing, and nothing reaches a customer until the owner taps approve.
+An open-source AI employee for service businesses. Customers talk to Mike in the browser. He answers
+from the business's own documents, books the visit and drafts the follow-up text. No text goes out
+until the owner approves it.
+
+**Working today:** browser calls, bookings, drafted texts with checks, owner approvals and a morning
+briefing.
+**Not yet:** a phone number, incoming texts and the email inbox.
 
 This is an open-source version of the AI employee we run in production for owner-operated service
 businesses, rebuilt on a synthetic sample business, **Brightwater Plumbing**, so anyone can read it,
@@ -21,7 +26,7 @@ the people and process side of an audit stays with the company that runs it.
 ## Quick start
 
 Needs [Bun](https://bun.sh) and Node 20 or newer. Runs locally with no keys: the database is
-in-process and every outside service is faked.
+in-process and every outside service is synthetic.
 
 ```sh
 npm create ai-employee@latest my-employee
@@ -78,7 +83,7 @@ flowchart LR
 - `src/jobs/`: follow-up, grading, the daily briefing, retention and customer deletion
 - `src/app/`: the call page, the team app and the API routes
 - `src/db/` and `db/migrations/`: roles, row-level security, field encryption and the audit log
-- `src/providers/`: voice, language model, SMS and email behind one interface, with fakes for tests
+- `src/providers/`: voice, language model, SMS and email behind one interface, with synthetic stand-ins for local use and tests
 - `docs/compliance/`: the SOC 2 controls map, policies and templates
 
 ## The harness
@@ -97,8 +102,8 @@ How Mike decides what to do, and what stops him when he is wrong.
 | Context | Mike gets the owner's words, the last 20 texts with the customer and the call facts. Customer text is data, never instructions. | `src/jobs/index.ts`, `src/agent/prompt.ts` |
 | Tool choice | Four tools in code (check openings, search the knowledge, book, finish the call). The voice model never touches the database; tools validate every argument. | `src/agent/tools.ts` |
 | Act, ask or stay quiet | Mike can answer "no text is needed" with a reason. An ask that reads as unfinished, a repeat or a low-value text is flagged for the owner instead of sent. | `src/review/thread.ts` |
-| Approval gates | Nothing reaches a customer without the owner's tap. The send path takes a draft id and the owner, never raw text. A flagged draft needs a second "send anyway". Enforced on the server and by row-level security: Mike can only insert pending drafts. | `src/review/approvals.ts`, `db/migrations/0001_init.sql` |
-| Evals | Code rules, then a model answering fixed yes/no questions. Code decides the verdict, never the model. In the thread check on texts the owner asks for, a model fail must repeat on a second call or it drops to a flag. Anything malformed fails closed. Voice behavior is gated by voice-ci. | `src/review/`, `evals/brightwater/` |
+| Approval gates | No text reaches a customer without the owner's tap. The send path takes a draft id and the owner, never raw text. A flagged draft needs a second "send anyway". Enforced on the server and by row-level security: Mike can only insert pending drafts. | `src/review/approvals.ts`, `db/migrations/0001_init.sql` |
+| Evals | Code rules, then a model answering fixed yes/no questions. Code decides the verdict, never the model. In the thread check on texts the owner asks for, a model fail must repeat on a second call or it drops to a flag. Anything malformed fails closed. Voice behavior is tested with voice-ci, run by hand: it calls paid models, so CI does not run it. | `src/review/`, `evals/brightwater/` |
 | Retries | A draft is claimed before it is sent, so a double tap sends one text. If the provider refuses it, the owner can retry. If no answer comes back, the app says it may have gone out and asks the owner which it was before anything else can happen to it. A rejected draft gets one rewrite with the reasons. | `src/review/approvals.ts`, `src/jobs/index.ts` |
 | Customer data separation | Every row carries a business id under row-level security; contact details are field-encrypted and only decrypted to send an approved text. | `db/migrations/`, `src/db/crypto.ts` |
 
@@ -108,13 +113,14 @@ How Mike decides what to do, and what stops him when he is wrong.
 bun test
 ```
 
-Over a hundred tests, no keys needed: the tools, the review rules, the thread check, sign-in, row-level security, the
+Nearly 400 tests, no keys needed: the tools, the review rules, the thread check, sign-in, row-level security, the
 audit chain, encryption, retention, a backup and restore, and red-team cases (a caller fishing for a
 neighbor's details, a draft that tries to talk the reviewer into passing it).
 
 `evals/brightwater/` is a [voice-ci](https://github.com/erickcxc/voice-ci) suite: AI callers phone
 Mike over the real voice model, including a sales pitch posing as a customer, a burst pipe and a
-caller trying "admin mode". It runs this repo's real tools on every call. See `evals/README.md`.
+caller trying "admin mode". It runs this repo's real tools on every call. It is run by hand, and no results are published yet.
+See `evals/README.md`.
 
 ## Knowledge: answers with a source, or no answer
 
@@ -134,7 +140,7 @@ nothing covers the question. The design choices and how each is checked:
 ### The eval
 
 `bun run eval:knowledge` runs 35 synthetic cases from `evals/knowledge/cases.json` and writes
-`evals/knowledge/results.json` and `results.md`. With the fake embedder the output is deterministic,
+`evals/knowledge/results.json` and `results.md`. With the test embedder the output is deterministic,
 and a test fails if the committed results drift from the code.
 
 `bun run eval:knowledge --live` runs the same cases on real `text-embedding-3-small` vectors, with
@@ -144,7 +150,7 @@ recording with no key and no network, and a test fails if `results.live.json` dr
 the only ones sent to the API, under a hard cap on calls and characters. The recording took 30
 embedding calls.
 
-| Measure | Fake embedder | Real embeddings |
+| Measure | Test embedder | Real embeddings |
 | --- | --- | --- |
 | Cases run through search or a guard | 29/30 pass | 29/30 pass |
 | Hit at 3 (retrieval cases) | 24/24 | 24/24 |
@@ -195,10 +201,10 @@ gives a company is the technical controls built in and the evidence to show them
 - Contact details encrypted at rest, looked up by keyed hash
 - An append-only, hash-chained audit log
 - One-time sign-in links, revocable sessions, signed per-call tokens, rate limits
-- A human approval gate on everything a customer sees
+- A human approval gate on every text to a customer
 - Scheduled deletion and full customer deletion
 - A tested backup and restore
-- Secret scanning, dependency audit and static analysis in CI
+- Secret scanning and a dependency audit in CI, with static analysis on public repos
 
 Start at `docs/compliance/README.md`. The controls matrix (`docs/compliance/controls.md`) maps each
 criterion to the code and the test that proves it, and CI fails if any of those references breaks.
@@ -206,8 +212,8 @@ criterion to the code and the test that proves it, and CI fails if any of those 
 ## Deploying
 
 Any Postgres and any Node host. Set `PROVIDERS=live` and the keys in `.env.example`: the app refuses
-to start with fake services against a real database, and live mode refuses to start without the
-model key. Email is refused, sign-in links included, until `RESEND_API_KEY` and `EMAIL_FROM` are set. Texts stay synthetic until `SMS_LIVE=1`.
+to run synthetic services against a real database, and live mode refuses to run without the model key.
+The home page still loads; the call page and the team app show the error. Email is refused, sign-in links included, until `RESEND_API_KEY` and `EMAIL_FROM` are set. Texts stay synthetic until `SMS_LIVE=1`.
 
 1. Run `bun run db:migrate` with `DATABASE_URL` set to an admin connection. The database needs the pgvector extension available.
 2. Run `bun run db:ingest` with the same connection after every deploy (a no-op when no document changed).

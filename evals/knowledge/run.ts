@@ -1,5 +1,5 @@
 // Runs the knowledge eval: every case in cases.json against a fresh synthetic Brightwater database,
-// through the same guards and search the agent uses. Deterministic with the fake embedder, and with
+// through the same guards and search the agent uses. Deterministic with the test embedder, and with
 // the recorded real-model vectors (fixture.ts): chunk ids are reported as source#heading and nothing
 // time-dependent is in the result, so CI can diff it.
 // Latency is measured but returned apart from the result.
@@ -74,9 +74,9 @@ async function one(db: Db, key: Buffer, embedder: Embedder, c: Case): Promise<{ 
   return { r: { ...base, mode: s.mode, returned, abstained: s.abstained, price_dropped: s.priceDropped, pass, ...(why ? { why } : {}) }, ms, logId };
 }
 
-const FAKE_LABEL = "fake-hash-v1 (cosine computed and logged; nearest-neighbour search, fusion and the cosine gate need a real model)";
+const TEST_LABEL = "test-hash-v1 (cosine computed and logged; nearest-neighbour search, fusion and the cosine gate need a real model)";
 
-/** With no embedder, the fake one. With a real model's vectors, nearest neighbours, fusion and the
+/** With no embedder, the test one. With a real model's vectors, nearest neighbours, fusion and the
  *  cosine gate all run, exactly as in live mode. */
 export async function runEval(opts: { embedder?: Embedder; label?: string } = {}) {
   const embedder = opts.embedder ?? fakeEmbedder();
@@ -113,7 +113,7 @@ export async function runEval(opts: { embedder?: Embedder; label?: string } = {}
     known_gaps: results.filter((r) => r.known_gap).map((r) => `${r.id}: ${r.pass ? "now passes" : "still open"}`),
     not_run: results.filter((r) => r.pass === null).map((r) => r.id),
     min_coverage: MIN_COVERAGE,
-    embedder: opts.label ?? (opts.embedder ? embedder.model : FAKE_LABEL),
+    embedder: opts.label ?? (opts.embedder ? embedder.model : TEST_LABEL),
   };
 
   const traces = await collectTraces(db, key, logIds);

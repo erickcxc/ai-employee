@@ -5,7 +5,7 @@ For coding agents, and for people who want the short version. `README.md` says w
 
 ## Set up and check
 
-You need Bun and Node 20 or newer. No keys: every outside service has a fake.
+You need Bun and Node 20 or newer. No keys: every outside service has a synthetic stand-in.
 
 ```sh
 bun install
@@ -38,7 +38,8 @@ Each one has a test. If your change breaks that test, change your code, not the 
 
 - App code queries the database through `db.as(actor)`, `db.asSystem` or `db.asAuth`. `db.admin` skips
   row-level security: it is for migrations, seeding, ingest, and the audit and backup checks.
-- Outside services sit behind the interfaces in `src/providers/index.ts`. A new one needs a fake.
+- Outside services sit behind the interfaces in `src/providers/index.ts`. A new one needs a synthetic
+  stand-in.
 - Sample data is synthetic: 555-01xx phone numbers and `.example` emails.
 - Comments say why, not what.
 

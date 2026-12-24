@@ -58,7 +58,7 @@ describe("npm create ai-employee", () => {
     expect(fieldKey({ ...a, PROVIDERS: "live" })).toHaveLength(32);
     expect(a.SESSION_SECRET.length).toBeGreaterThanOrEqual(32);
     expect([a.SESSION_SECRET === b.SESSION_SECRET, a.FIELD_KEY === b.FIELD_KEY, a.SESSION_SECRET === a.FIELD_KEY]).toEqual([false, false, false]);
-    expect(a.PROVIDERS).toBe("fake");
+    expect(a.PROVIDERS).toBe("synthetic");
     await create(join(root, "mine"), machine());
     const kept = read(readFileSync(join(root, "mine", ".env.local"), "utf8"));
     for (const secret of [kept.SESSION_SECRET, kept.FIELD_KEY]) expect(said.join("\n")).not.toContain(secret);

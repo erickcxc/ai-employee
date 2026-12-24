@@ -1,16 +1,19 @@
 // Field-level encryption for customer contact details (SOC 2 C1.1, CC6.1): phone, email and address
 // are stored as AES-256-GCM ciphertext, so a database dump alone reveals none of them. Lookups by
 // phone use a keyed hash of the digits, never the number itself.
+import { synthetic } from "@/server/mode";
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import type { Env } from "@/providers";
 
-// PUBLIC ON PURPOSE, LOCAL FAKE MODE ONLY: not a credential. It lets the sample run with no setup on
-// made-up data. Live mode (PROVIDERS=live) refuses to start without your own FIELD_KEY.
+// PUBLIC ON PURPOSE, LOCAL SYNTHETIC MODE ONLY: not a credential. It lets the sample run with no setup on
+// made-up data. Live mode, or any real database, needs your own FIELD_KEY.
 const PUBLIC_DEV_ONLY_KEY = Buffer.from("PUBLIC-dev-only-key-not-secret!!");
 
 export function fieldKey(env: Env = process.env): Buffer {
   if (!env.FIELD_KEY) {
-    if ((env.PROVIDERS ?? "fake") === "fake") return PUBLIC_DEV_ONLY_KEY;
+    // Checked here too, because `bun run db:seed` reads the key without going through the app's start-up check.
+    if (env.DATABASE_URL) throw new Error("FIELD_KEY is required with DATABASE_URL: the public dev key never touches a real database");
+    if (synthetic(env)) return PUBLIC_DEV_ONLY_KEY;
     throw new Error("FIELD_KEY is required when PROVIDERS=live");
   }
   const key = Buffer.from(env.FIELD_KEY, "base64");

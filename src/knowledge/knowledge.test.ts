@@ -252,7 +252,7 @@ describe("ingest after an embedder failure", () => {
     const r = await ingest(db, { businessId: OTHER, docs: [doc], embedder: fakeEmbedder() });
     expect(r.changed).toEqual(["retry.md"]);
     const [c] = await db.admin.query<{ embed_model: string }>(`select k.embed_model from knowledge_chunks k join knowledge_docs d on d.id = k.doc_id where d.source = 'retry.md'`);
-    expect(c.embed_model).toBe("fake-hash-v1");
+    expect(c.embed_model).toBe("test-hash-v1");
     expect((await ingest(db, { businessId: OTHER, docs: [doc], embedder: fakeEmbedder() })).unchanged).toEqual(["retry.md"]);
     const other: Embedder = { ...fakeEmbedder(), model: "fake-hash-v2" };
     expect((await ingest(db, { businessId: OTHER, docs: [doc], embedder: other })).changed).toEqual(["retry.md"]);
