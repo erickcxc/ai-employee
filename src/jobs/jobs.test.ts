@@ -158,6 +158,14 @@ describe("texts the owner asks for", () => {
   const clear = (value = 8) => ({ checks: CHECKS.map((c) => ({ id: c.id, violated: false, reason: "" })), value_score: value, value_reason: value < 5 ? "nothing new for her" : "answers her" });
   const draftRow = (id: string) => rows<{ status: string; owner_ask: string | null; review: { thread?: { verdict: string } } }>(`select status, owner_ask, review from drafts where id = $1`, [id]);
 
+  test("with no key, Mike says what to set instead of only that he cannot write", async () => {
+    const asked = await draftFromAsk({ ...ctx(), providers: providers({}) }, owner, { customerId: await dana(), ask: "tell her we are on the way" });
+    expect(asked).toMatchObject({ drafted: false, reason: "Mike needs a model key to write. The README's quick start says what to set" });
+    const down = providers({ PROVIDERS: "live", OPENAI_API_KEY: "test" });
+    down.llm.json = () => Promise.reject(new Error("status 500"));
+    expect(await draftFromAsk({ ...ctx(), providers: { ...providers({}), llm: down.llm } }, owner, { customerId: await dana(), ask: "tell her we are on the way" })).toMatchObject({ drafted: false, reason: "writer unavailable" });
+  });
+
   test("only the owner can ask, and the ask cannot be empty", async () => {
     expect((await draftFromAsk(ctx(), team, { customerId: await dana(), ask: "tell her thursday" })).drafted).toBe(false);
     expect(await draftFromAsk(ctx(), owner, { customerId: await dana(), ask: "  " })).toEqual({ drafted: false, reason: "say what to send" });

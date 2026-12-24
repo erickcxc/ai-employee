@@ -95,13 +95,20 @@ export function slotLabel(start: Date, end: Date, tz: string): string {
 async function findOrCreateCustomer(deps: ToolDeps, tx: Tx, events: PanelEvent[], c: { name: string; phone: string | null; address: string | null }) {
   const hash = c.phone ? lookupHash(c.phone, deps.key) : null;
   if (hash) {
-    const [found] = await tx.query<{ id: string }>(`select id from customers where phone_hash = $1`, [hash]);
+    const [found] = await tx.query<{ id: string }>(`select id from customers where business_id = $1 and phone_hash = $2`, [deps.businessId, hash]);
     if (found) return found.id;
   }
   const [made] = await tx.query<{ id: string }>(
-    `insert into customers (business_id, name, phone_enc, phone_hash, address_enc) values ($1, $2, $3, $4, $5) returning id`,
+    `insert into customers (business_id, name, phone_enc, phone_hash, address_enc) values ($1, $2, $3, $4, $5)
+     on conflict (business_id, phone_hash) do nothing returning id`,
     [deps.businessId, c.name, c.phone ? encryptField(c.phone, deps.key) : null, hash, c.address ? encryptField(c.address, deps.key) : null],
   );
+  // Another call from the same new number got there first: this caller is that customer.
+  if (!made) {
+    const [first] = await tx.query<{ id: string }>(`select id from customers where business_id = $1 and phone_hash = $2`, [deps.businessId, hash]);
+    if (!first) throw new Error("the customer with this number could not be read");
+    return first.id;
+  }
   events.push({ type: "row_written", table: "customers", action: "insert", at: stamp(deps) });
   return made.id;
 }

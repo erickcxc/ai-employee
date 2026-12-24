@@ -51,9 +51,13 @@ Mike's reply to Dana Cole waiting for approval.
 To talk to Mike out loud, add your own `FIELD_KEY` to `.env.local` (32 random bytes, base64:
 `openssl rand -base64 32`) and run `rm -rf .data && bun run db:seed`, so the sample contacts are
 encrypted with your key. Then set `PROVIDERS=live` and `OPENAI_API_KEY`. To have Claude do the
-reading and writing, also set `TEXT_MODEL_PROVIDER=claude` and `ANTHROPIC_API_KEY`; the voice and the knowledge search stay with OpenAI. Texts stay synthetic
-unless `SMS_LIVE=1`, so nothing reaches a real phone by accident. Live mode emails its sign-in links, so the
-team app also needs `RESEND_API_KEY` and `EMAIL_FROM`.
+reading and writing, also set `TEXT_MODEL_PROVIDER=claude` and `ANTHROPIC_API_KEY`; the voice and the knowledge search stay with OpenAI.
+
+Texts stay synthetic unless `SMS_LIVE=1`, so nothing reaches a real phone by accident. On your own
+machine, at `localhost`, the sign-in link still opens straight away while a model key is the only real
+thing connected.
+With real texts, a mailbox, a real database or a production build it is emailed, so set
+`RESEND_API_KEY` and `EMAIL_FROM` too.
 
 ## What it does
 

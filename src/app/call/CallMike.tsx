@@ -12,7 +12,7 @@ const describe = (e: Logged) => {
   }
 };
 
-export default function CallMike({ local }: { local: boolean }) {
+export default function CallMike({ silent }: { silent: boolean }) {
   const call = useCall();
   const live = call.status === "live" || call.status === "connecting";
   return (
@@ -26,17 +26,17 @@ export default function CallMike({ local }: { local: boolean }) {
           {live ? (
             <button onClick={call.hangUp} className="rounded-full bg-red-400/90 px-5 py-2 font-semibold text-black">Hang up</button>
           ) : (
-            <button onClick={call.start} disabled={local} className="rounded-full bg-[var(--teal)] px-5 py-2 font-semibold text-black disabled:opacity-40">Call Mike</button>
+            <button onClick={call.start} disabled={silent} className="rounded-full bg-[var(--teal)] px-5 py-2 font-semibold text-black disabled:opacity-40">Call Mike</button>
           )}
         </div>
-        {local && <p className="mt-3 text-[14px] text-[var(--muted)]">Local mode has no voice. Set PROVIDERS=live and OPENAI_API_KEY to call Mike.</p>}
+        {silent && <p className="mt-3 text-[14px] text-[var(--muted)]">There is no voice without a key. Set PROVIDERS=live and OPENAI_API_KEY to call Mike.</p>}
         {call.error && <p role="alert" className="mt-3 text-[14px] text-red-300">{call.error}</p>}
         <ul className="mt-4 grid gap-2" aria-live="polite">
           {call.lines.map((l, i) => (
             <li key={i} className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-[15px] ${l.who === "mike" ? "bg-white/10" : "ml-auto bg-[var(--teal)]/20"}`}>{l.text}</li>
           ))}
         </ul>
-        {!call.lines.length && !local && <p className="mt-4 text-[14px] text-[var(--muted)]">Try: &ldquo;Water is coming through my ceiling&rdquo;, or ask to book a visit. Everything you say goes into a sample database that resets.</p>}
+        {!call.lines.length && !silent && <p className="mt-4 text-[14px] text-[var(--muted)]">Try: &ldquo;Water is coming through my ceiling&rdquo;, or ask to book a visit. Everything you say goes into a sample database that resets.</p>}
       </section>
       <aside className="rounded-2xl border border-white/10 bg-black/30 p-4 font-mono text-[12px]">
         <p className="mb-3 tracking-[0.14em] text-[var(--muted)] uppercase">Under the hood</p>

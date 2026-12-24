@@ -4,13 +4,14 @@
 import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { COOKIE, requestLogin, SESSION_MS, signOut, verifyLogin } from "@/auth";
+import { COOKIE, localLink, requestLogin, SESSION_MS, signOut, verifyLogin } from "@/auth";
 import { decideDraft } from "@/review/approvals";
 import { deleteCustomer, draftFromAsk } from "@/jobs";
 import { confirmDecision, rejectDecision } from "@/knowledge/decisions";
 import { context } from "@/server/context";
 import { requireActor } from "@/server/session";
 import { safeBack } from "@/server/back";
+import { openedHere } from "@/server/mode";
 
 const ip = async () => (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
 
@@ -18,15 +19,13 @@ export async function requestLoginAction(form: FormData) {
   const ctx = await context();
   const email = String(form.get("email") ?? "");
   if (!ctx.limitLogins(`login:${await ip()}`)) redirect("/login?error=limit");
-  if (ctx.providers.email.kind === "off") redirect("/login?error=email");
-  const before = ctx.providers.email.sent.length;
-  await requestLogin(ctx.auth, email);
-  // Local mode sends no email: open the link straight away instead.
+  // Local mode sends no email: the link opens straight away instead.
   if (ctx.local) {
-    const mail = ctx.providers.email.sent.slice(before).at(-1);
-    const link = mail?.text.match(/https?:\/\/\S+/)?.[0];
-    if (link) redirect(new URL(link).pathname + new URL(link).search);
+    if (!openedHere((await headers()).get("host"))) redirect("/login?error=here");
+    redirect((await localLink(ctx.auth, email)) ?? "/login?sent=1");
   }
+  if (ctx.providers.email.kind === "off") redirect("/login?error=email");
+  await requestLogin(ctx.auth, email);
   redirect("/login?sent=1");
 }
 

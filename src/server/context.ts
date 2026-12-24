@@ -19,10 +19,10 @@ export type AppContext = RouteContext & { auth: AuthCtx; approvals: ApprovalCtx;
 
 async function build(): Promise<AppContext> {
   const env = process.env;
-  const { local } = runMode(env);
   const key = fieldKey(env);
   const db = await openDb({ url: env.DATABASE_URL || undefined, dataDir: ".data/pg" });
   const p = providers(env);
+  const { local } = runMode(env, p);
   if (!env.DATABASE_URL) {
     await db.migrate();
     const seeded = await db.admin.query(`select id from businesses where id = $1`, [BRIGHTWATER]);

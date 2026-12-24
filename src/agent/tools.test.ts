@@ -75,6 +75,21 @@ describe("book_slot", () => {
 });
 
 describe("finish_call", () => {
+  test("two calls from one new number that end at once are both recorded, for one customer", async () => {
+    // The in-process database runs one transaction at a time, so the race is played: the second call looks
+    // the number up before the first call's customer is there to find.
+    const record = { verdict: "customer", urgent: false, name: "Ana Ortiz", phone: "+12175550188", address: "5 Birch Rd", summary: "Leaking tap." };
+    expect((await runTool(deps, await startCall(deps), "finish_call", record)).output.recorded).toBe(true);
+    let missed = 0;
+    const late: ToolDeps = { ...deps, db: { ...deps.db, as: (actor, fn) => deps.db.as(actor, (tx) => fn({ query: async (sql, params) => (sql.startsWith("select id from customers where business_id = $1 and phone_hash") && !missed++ ? [] : tx.query(sql, params)) })) } };
+    const second = await runTool(late, await startCall(deps), "finish_call", record);
+    expect([missed > 0, second.output.recorded]).toEqual([true, true]);
+    expect(second.events.some((e) => e.type === "row_written" && e.table === "customers")).toBe(false);
+    const [ana, ...others] = await rows<{ id: string }>(`select id from customers where name = 'Ana Ortiz'`);
+    expect(others).toEqual([]);
+    expect(await rows(`select 1 from jobs where customer_id = '${ana.id}' and status = 'lead'`)).toHaveLength(2);
+  });
+
   test("a new customer without a booking becomes a lead, flagged urgent when it is", async () => {
     const callId = await startCall(deps);
     const r = await runTool(deps, callId, "finish_call", { verdict: "customer", urgent: true, name: "Kim Park", phone: "+12175550160", address: "12 Alder Street, Springfield", summary: "No water at all since this morning." });

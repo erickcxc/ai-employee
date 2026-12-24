@@ -9,7 +9,9 @@ import type { Providers } from "@/providers";
 
 export type AuthCtx = { db: Db; key: Buffer; secret: string | undefined; baseUrl: string; providers: Providers; now: () => Date;
   /** Runs a task after the response is sent. Without it the task runs first (local mode and tests). */
-  later?: (task: () => Promise<unknown>) => void };
+  later?: (task: () => Promise<unknown>) => void;
+  /** Local mode only: gets the link instead of an email, and it opens on screen. */
+  open?: (link: string) => void };
 
 export const COOKIE = "ae_session";
 export const SESSION_MS = 12 * 3_600_000;
@@ -31,6 +33,13 @@ export async function requestLogin(ctx: AuthCtx, email: string): Promise<void> {
   else await sendLink(ctx, clean);
 }
 
+/** Local mode: the page to open, as a path, or null when no account has this address. No email is sent. */
+export async function localLink(ctx: AuthCtx, email: string): Promise<string | null> {
+  let link: URL | null = null;
+  await requestLogin({ ...ctx, later: undefined, open: (l) => { link = new URL(l); } }, email);
+  return link && (link as URL).pathname + (link as URL).search;
+}
+
 async function sendLink(ctx: AuthCtx, clean: string): Promise<void> {
   const token = randomBytes(32).toString("base64url");
   const found = await ctx.db.asAuth(async (tx) => {
@@ -42,6 +51,7 @@ async function sendLink(ctx: AuthCtx, clean: string): Promise<void> {
   if (!found) return;
   // A page with a button, not a GET that signs in: mail scanners open links and would burn them.
   const link = `${ctx.baseUrl}/login/verify?token=${token}`;
+  if (ctx.open) return ctx.open(link);
   await ctx.providers.email.send({
     to: clean,
     subject: "Your sign-in link",

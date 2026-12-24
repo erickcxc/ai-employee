@@ -8,6 +8,8 @@ describe("providers", () => {
     await p.email.send({ to: "owner@brightwater.example", subject: "Briefing", text: "Three jobs today." });
     expect(p.sms.sent).toEqual([{ to: "+15550100001", body: "Running ten minutes late." }]);
     expect(p.email.sent).toHaveLength(1);
+    // The call page turns its button off, and Mike says what to set, by these two.
+    expect([p.voice.kind, p.llm.kind]).toEqual(["fake", "fake"]);
   });
 
   test("the voice model is started on the server: the browser sends an offer and gets an answer, never a key", async () => {
