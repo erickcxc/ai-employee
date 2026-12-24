@@ -3,7 +3,7 @@ import { fieldKey } from "@/db/crypto";
 import { openDb, type Db } from "@/db";
 import { BRIGHTWATER, SEED, seed } from "@/db/seed";
 import { providers } from "@/providers";
-import { actorFromCookie, requestLogin, signOut, verifyLogin, type AuthCtx } from "./index";
+import { actorFromCookie, localLink, requestLogin, signOut, verifyLogin, type AuthCtx } from "./index";
 
 let db: Db;
 let ctx: AuthCtx;
@@ -45,6 +45,17 @@ describe("sign-in links", () => {
     expect([tasks.length, lookups, ctx.providers.email.sent.length - before]).toEqual([2, 0, 0]);
     for (const task of tasks) await task();
     expect(ctx.providers.email.sent.slice(before).map((m) => m.to)).toEqual(["sam@brightwater.example"]);
+  });
+
+  test("in local mode the link opens on screen and no email is sent, only for an address with an account", async () => {
+    const before = ctx.providers.email.sent.length;
+    // Even when the server would answer first and look the address up later.
+    const server = { ...ctx, later: () => { throw new Error("the link was put off"); } };
+    expect(await localLink(server, "stranger@mail.example")).toBeNull();
+    const page = await localLink(server, "sam@brightwater.example");
+    expect(page).toMatch(/^\/login\/verify\?token=/);
+    expect(ctx.providers.email.sent.length).toBe(before);
+    expect(await verifyLogin(ctx, page!.split("token=")[1])).not.toBeNull();
   });
 
   test("a link works once", async () => {

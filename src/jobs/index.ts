@@ -27,6 +27,9 @@ Use their first name. Thank them, say what happens next in plain words, sign as 
 Never state a price or an estimate. Never promise a time unless a visit is booked; then name the booked time exactly as given.
 Reply with JSON only: {"text": "..."}.`;
 
+/** Why Mike could not write. With no key there is no model to ask, so it says what to set. */
+const noWriter = (ctx: JobCtx) => (ctx.providers.llm.kind === "fake" ? "Mike needs a model key to write. The README's quick start says what to set" : "writer unavailable");
+
 export async function afterCall(ctx: JobCtx, callId: string): Promise<{ drafted: boolean; draftId?: string; reason?: string }> {
   const [call] = await ctx.db.as(agent(ctx, "followup"), (tx) =>
     tx.query<{ outcome: string | null; urgent: boolean; summary: string | null; customer_id: string | null; name: string | null; has_phone: boolean; starts_at: Date | null; ends_at: Date | null; tz: string }>(
@@ -55,7 +58,7 @@ export async function afterCall(ctx: JobCtx, callId: string): Promise<{ drafted:
       if (typeof out?.text !== "string") throw new Error("no text");
       text = out.text;
     } catch {
-      return { drafted: false, reason: "writer unavailable" };
+      return { drafted: false, reason: noWriter(ctx) };
     }
     const r = await createDraft(ctx, { customerId: call.customer_id, body: text, createdBy: "followup", sources });
     if (r.drafted) return { drafted: true, draftId: r.id };
@@ -130,7 +133,7 @@ export async function draftFromAsk(
       out = await ctx.providers.llm.json({ system: ASK_WRITER, user: JSON.stringify(user) });
       if (typeof out?.text !== "string") throw new Error("no text");
     } catch {
-      return { drafted: false, reason: "writer unavailable" };
+      return { drafted: false, reason: noWriter(ctx) };
     }
     // A rule the owner stated becomes a proposal only; the owner confirms it on Today.
     const rule = RULE.safeParse(out.standing_rule);
