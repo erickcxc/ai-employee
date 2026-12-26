@@ -31,7 +31,7 @@ describe("Today", () => {
   test("shows the pipeline and the next visits, with names and work, never contact details", async () => {
     const t = await today(db, owner, NOW);
     expect(t.pipeline).toEqual({ lead: 3, scheduled: 3, done: 1, paid: 2 });
-    expect(t.visits[0]).toEqual({ when: "Wednesday, Nov 18, 1 to 3 PM", customer: "Marcus Bell", job: "Sump pump replacement" });
+    expect(t.visits[0]).toEqual({ when: "Wednesday, Nov 18, 1 to 3 PM", customerId: expect.any(String), customer: "Marcus Bell", job: "Sump pump replacement" });
     expect(contactDetail(t)).toBe(false);
   });
 
@@ -82,4 +82,12 @@ describe("Calls", () => {
     const calls = await callList(db, owner);
     for (const c of calls) expect(Object.values(c.grade ?? {}).every(Boolean)).toBe(true);
   });
+});
+
+test("no list carries the stored contact details: Today, Texts, a thread and Calls", async () => {
+  for (const actor of [owner, team]) {
+    for (const list of [await today(db, actor, NOW), await textThreads(db, actor), await textThread(db, actor, dana.id), await callList(db, actor)]) {
+      expect(contactDetail(list)).toBe(false);
+    }
+  }
 });

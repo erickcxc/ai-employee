@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { askMikeAction, deleteCustomerAction } from "@/app/actions";
-import { DraftCard, ErrorNote, MikeNote } from "@/components/ui";
+import { CustomerLink, DraftCard, ErrorNote, MikeNote } from "@/components/ui";
 import { context } from "@/server/context";
 import { requireActor } from "@/server/session";
 import { textThread } from "@/team/queries";
@@ -19,7 +19,7 @@ export default async function Thread({ params, searchParams }: { params: Promise
   return (
     <main>
       <Link href="/texts" className="text-[14px] text-[var(--teal)]">‹ Texts</Link>
-      <h1 className="mt-2 text-center text-[17px] font-semibold">{t.customer}</h1>
+      <h1 className="mt-2 text-center text-[17px] font-semibold"><CustomerLink id={id} name={t.customer} /></h1>
       <ul className="mt-4 grid gap-2">
         {t.messages.map((m, i) => (
           <li key={i} className={`max-w-[80%] rounded-2xl px-3.5 py-2 text-[15px] leading-[1.4] ${m.direction === "out" ? "ml-auto bg-[var(--teal)] text-black" : "bg-white/10"}`}>{m.body}</li>

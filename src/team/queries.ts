@@ -1,6 +1,6 @@
 // What the team app shows, read as the signed-in person (owner or team), so row-level security
-// applies to every screen. Lists carry names and the work, never contact details: those stay
-// encrypted and are only decrypted to send an approved text.
+// applies to every screen. Lists carry names and the work, never the stored contact details: those stay
+// encrypted, and are opened only to send an approved text and on the customer page (./customer.ts).
 import type { Actor, Db } from "@/db";
 import { slotLabel } from "@/agent/tools";
 import { draftFlags, STUCK, type DraftReview } from "@/review/approvals";
@@ -29,8 +29,8 @@ export async function today(db: Db, actor: Actor, now: Date) {
     const counts = await tx.query<{ status: Status; n: string }>(`select status, count(*) n from jobs where status <> 'lost' group by status`);
     const pipeline = { lead: 0, scheduled: 0, done: 0, paid: 0 };
     for (const r of counts) pipeline[r.status] = Number(r.n);
-    const visits = await tx.query<{ starts_at: Date; ends_at: Date; customer: string; job: string }>(
-      `select s.starts_at, s.ends_at, c.name as customer, j.title as job from slots s
+    const visits = await tx.query<{ starts_at: Date; ends_at: Date; customerId: string; customer: string; job: string }>(
+      `select s.starts_at, s.ends_at, c.id as "customerId", c.name as customer, j.title as job from slots s
        join jobs j on j.id = s.job_id join customers c on c.id = j.customer_id
        where s.status = 'booked' and s.ends_at > $1 order by s.starts_at limit 5`,
       [now],
@@ -43,7 +43,7 @@ export async function today(db: Db, actor: Actor, now: Date) {
       waiting,
       rules,
       pipeline,
-      visits: visits.map((v) => ({ when: slotLabel(new Date(v.starts_at), new Date(v.ends_at), biz.timezone), customer: v.customer, job: v.job })),
+      visits: visits.map((v) => ({ when: slotLabel(new Date(v.starts_at), new Date(v.ends_at), biz.timezone), customerId: v.customerId, customer: v.customer, job: v.job })),
       lastCall: lastCall ?? null,
     };
   });
@@ -77,8 +77,8 @@ export async function textThread(db: Db, actor: Actor, customerId: string) {
 
 export async function callList(db: Db, actor: Actor) {
   return db.as(actor, (tx) =>
-    tx.query<{ id: string; started_at: Date; outcome: string | null; urgent: boolean; summary: string | null; customer: string | null; grade: Record<string, boolean> | null }>(
-      `select k.id, k.started_at, k.outcome, k.urgent, k.summary, c.name as customer, k.grade
+    tx.query<{ id: string; started_at: Date; outcome: string | null; urgent: boolean; summary: string | null; customerId: string | null; customer: string | null; grade: Record<string, boolean> | null }>(
+      `select k.id, k.started_at, k.outcome, k.urgent, k.summary, c.id as "customerId", c.name as customer, k.grade
        from calls k left join customers c on c.id = k.customer_id
        where k.outcome is not null order by k.started_at desc limit 50`,
     ),
