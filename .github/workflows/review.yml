@@ -111,7 +111,7 @@ jobs:
           # review. No JSON at all fails the same test.
           env -u GH_TOKEN claude -p --safe-mode --tools "" --strict-mcp-config --no-session-persistence \
             --settings '{"permissions":{"deny":["Read"]}}' \
-            --model claude-opus-5-5 --effort high --system-prompt "$system" \
+            --model claude-opus-5-6 --effort high --system-prompt "$system" \
             --output-format json < prompt.txt > res.json || true
           if ! jq -e '.is_error == false and .num_turns == 1 and ((.result // "") != "" or .stop_reason == "refusal")' res.json > /dev/null; then
             why=$(jq -r 'if .is_error == false and .num_turns != 1 then "the reply was cut off at the output limit" else .result // empty end' res.json 2> /dev/null || true)
