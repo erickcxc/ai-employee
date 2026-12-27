@@ -11,9 +11,13 @@ import { confirmDecision, rejectDecision } from "@/knowledge/decisions";
 import { context } from "@/server/context";
 import { requireActor } from "@/server/session";
 import { safeBack } from "@/server/back";
+import { cancelVisit } from "@/team/customer";
 import { openedHere } from "@/server/mode";
 
 const ip = async () => (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+
+/** An id from a form, or one that matches nothing. */
+const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v) ? v : "00000000-0000-0000-0000-000000000000");
 
 export async function requestLoginAction(form: FormData) {
   const ctx = await context();
@@ -84,6 +88,16 @@ export async function askMikeAction(form: FormData) {
   revalidatePath(`/texts/${id}`);
   if (r.drafted) redirect(`/texts/${id}`);
   redirect(`/texts/${id}?${r.noMessage ? `note=${encodeURIComponent(r.noMessage)}` : `error=${encodeURIComponent(r.reason ?? "not drafted")}`}`);
+}
+
+/** The owner cancels a visit from the customer's page. The customer is told by a text, not by this. */
+export async function cancelVisitAction(form: FormData) {
+  const actor = await requireActor();
+  const ctx = await context();
+  const r = await cancelVisit(ctx.deps.db, actor, { id: uuid(form.get("visitId")), jobId: uuid(form.get("jobId")) }, ctx.deps.now());
+  revalidatePath("/today");
+  const id = r.ok ? r.customerId : uuid(form.get("customerId"));
+  redirect(`/customers/${id}?${r.ok ? "cancelled=1" : `error=${encodeURIComponent(r.reason)}`}`);
 }
 
 export async function deleteCustomerAction(form: FormData) {

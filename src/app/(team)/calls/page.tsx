@@ -1,4 +1,4 @@
-import { Tag } from "@/components/ui";
+import { CustomerLink, Tag } from "@/components/ui";
 import { context } from "@/server/context";
 import { requireActor } from "@/server/session";
 import { callList } from "@/team/queries";
@@ -19,7 +19,7 @@ export default async function Calls() {
           return (
             <li key={c.id} className="flex items-start justify-between gap-3 py-3.5">
               <span className="min-w-0">
-                <span className="block font-semibold">{c.customer ?? "Unknown caller"}</span>
+                {c.customerId && c.customer ? <CustomerLink id={c.customerId} name={c.customer} className="block font-semibold" /> : <span className="block font-semibold">Unknown caller</span>}
                 <span className="block text-[14px] text-[var(--muted)]">{c.summary}</span>
                 {c.grade && <span className="mt-1 block text-[12px] text-[var(--muted)]">Graded: {Object.values(c.grade).every(Boolean) ? "rules followed" : "needs a look"}</span>}
               </span>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { decideAction, decideRuleAction } from "@/app/actions";
 
@@ -99,4 +100,10 @@ export function MikeNote({ note }: { note?: string }) {
 
 export function ErrorNote({ error }: { error?: string }) {
   return error ? <p role="alert" className="rounded-lg bg-red-400/10 px-3 py-2 text-[14px] text-red-300">Not sent: {error}</p> : null;
+}
+
+/** A customer's name, linked to their page. Never preloaded: opening that page is logged as a look at their
+ *  contact details, so it must happen only when someone taps. */
+export function CustomerLink({ id, name, className = "" }: { id: string; name: string; className?: string }) {
+  return <Link href={`/customers/${id}`} prefetch={false} className={`underline decoration-white/25 underline-offset-4 ${className}`}>{name}</Link>;
 }

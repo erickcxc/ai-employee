@@ -64,7 +64,7 @@ With real texts, a mailbox, a real database or a production build it is emailed,
 - **Answers calls in the browser.** A voice agent with four tools in real code: check openings, search the business's knowledge, book a visit, finish the call. The voice model never touches the database directly.
 - **Answers from a source, or not at all.** Policy questions are answered only from cited passages of the business's own documents and the owner's confirmed rules. No hit means Mike takes a message. A number or link in a text that is not in its sources flags it for the owner to confirm (small counts and pipe sizes are exempt).
 - **Writes, then waits.** After a call, Mike drafts the follow-up text. Code rules check it first (no prices, promises, pressure or links), then a review model, then it waits for the owner.
-- **Runs the day.** A team app for phones: Today, Texts, Calls and one-tap approvals. A daily briefing for the team, approved by the owner before it is sent.
+- **Runs the day.** A team app for phones: Today, Texts, Calls and one-tap approvals. Tap a customer for their phone, address and visits. The owner can cancel a visit there. A daily briefing for the team, approved by the owner before it is sent.
 - **Reads the thread before it writes.** The owner tells Mike what to text a customer. Mike reads the conversation first: if the text is not needed, he says so instead of writing it. If the owner's note reads as unfinished ("tell her Thursday, actually wait") or the draft repeats, contradicts or adds to the thread, the owner gets an "are you sure?" before it can go out.
 - **Grades itself.** Every call that ends with a transcript is graded on whether the details are complete, the urgency is right and the rules were followed. A grader failure shows as needing a look, never as passed.
 
@@ -109,7 +109,7 @@ How Mike decides what to do, and what stops him when he is wrong.
 | Approval gates | No text reaches a customer without the owner's tap. The send path takes a draft id and the owner, never raw text. A flagged draft needs a second "send anyway". Enforced on the server and by row-level security: Mike can only insert pending drafts. | `src/review/approvals.ts`, `db/migrations/0001_init.sql` |
 | Evals | Code rules, then a model answering fixed yes/no questions. Code decides the verdict, never the model. In the thread check on texts the owner asks for, a model fail must repeat on a second call or it drops to a flag. Anything malformed fails closed. Voice behavior is tested with voice-ci, run by hand: it calls paid models, so CI does not run it. | `src/review/`, `evals/brightwater/` |
 | Retries | A draft is claimed before it is sent, so a double tap sends one text. If the provider refuses it, the owner can retry. If no answer comes back, the app says it may have gone out and asks the owner which it was before anything else can happen to it. A rejected draft gets one rewrite with the reasons. | `src/review/approvals.ts`, `src/jobs/index.ts` |
-| Customer data separation | Every row carries a business id under row-level security; contact details are field-encrypted and only decrypted to send an approved text. | `db/migrations/`, `src/db/crypto.ts` |
+| Customer data separation | Every row carries a business id under row-level security; contact details are field-encrypted and only decrypted to send an approved text or to show the customer page, where each look is logged. | `db/migrations/`, `src/db/crypto.ts` |
 
 ## Tests
 

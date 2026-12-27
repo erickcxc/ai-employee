@@ -1,4 +1,4 @@
-import { Card, DraftCard, ErrorNote, RuleCard } from "@/components/ui";
+import { Card, CustomerLink, DraftCard, ErrorNote, RuleCard } from "@/components/ui";
 import { context } from "@/server/context";
 import { requireActor } from "@/server/session";
 import { today } from "@/team/queries";
@@ -40,7 +40,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
         <ul className="grid gap-2.5">
           {t.visits.map((v) => (
             <li key={v.when} className="text-[15px]">
-              <span className="font-semibold">{v.customer}</span> <span className="text-[var(--muted)]">· {v.job}</span>
+              <CustomerLink id={v.customerId} name={v.customer} className="font-semibold" /> <span className="text-[var(--muted)]">· {v.job}</span>
               <span className="block text-[13px] text-[var(--teal)]">{v.when}</span>
             </li>
           ))}

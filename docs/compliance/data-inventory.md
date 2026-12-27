@@ -33,7 +33,7 @@ records), **Internal** (operational).
 |---|---|---|---|---|---|
 | `businesses` | Name and time zone | Internal | Row-level security | Everyone in that business | Life of the account |
 | `people` | Owner and team: name, role, email | Restricted (email) | Email encrypted (AES-256-GCM); a keyed hash for sign-in lookups | Owner, team and agent (email only as ciphertext); sign-in role (id, role, hash) | Until removed by the owner |
-| `customers` | Name, phone, email, address | Restricted | Phone, email and address encrypted; keyed phone and email hashes for matching | Owner, team (contact fields only as ciphertext; views show names), agent (to match a caller) | Until the owner deletes the customer |
+| `customers` | Name, phone, email, address | Restricted | Phone, email and address encrypted; keyed phone and email hashes for matching | Owner and team (the stored contact details are shown on the customer page only, where each look is logged; the phone is also opened to send an approved text), agent (to match a caller) | Until the owner deletes the customer |
 | `jobs` | What the work is, status, urgency, notes | Confidential | Row-level security | Owner, team, agent | Until the customer is deleted |
 | `slots` | The calendar: open, held, booked times | Internal | Row-level security | Owner, team, agent | Until removed by the owner |
 | `calls` | Outcome, summary, urgency, grade, transcript | Restricted (transcript) | Row-level security; transcript cleared on schedule | Owner, team, agent (writes the call), system role (clears transcripts) | Transcript: 90 days. Call record: until the customer is deleted |
